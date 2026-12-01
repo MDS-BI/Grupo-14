@@ -1,24 +1,13 @@
-import { loadDocuments } from '../storage.js';
+import { loadDocuments, entitySearchFields } from '../storage.js';
+import { searchRecords } from '../search.js';
 import { labelFor, getConfig } from '../module-config.js';
 import { createDocumentItem } from './document-list.js';
 
 function escapeHtml(s){ return String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
 
-function normalizeText(value){
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
-
 export function filterEntities(entities, search = '', status = ''){
-  const term = normalizeText(search).trim();
-  const termDigits = term.replace(/[^0-9k]/g, '');
-  return (entities || []).filter(entity => {
-    if(status && (entity.estado || 'Activo') !== status) return false;
-    if(!term) return true;
-    const name = normalizeText(entity.name);
-    const taxId = normalizeText(entity.taxId);
-    const taxIdDigits = taxId.replace(/[^0-9k]/g, '');
-    return name.includes(term) || (termDigits.length > 0 && taxIdDigits.includes(termDigits));
-  });
+  const visible = (entities || []).filter(entity => !status || (entity.estado || 'Activo') === status);
+  return searchRecords(visible, search, { getFields: entitySearchFields, getLabel: entity => entity.name });
 }
 
 function cell(value){
@@ -104,7 +93,7 @@ export function renderEntityDetail(container, entity){
   container.hidden = false;
 }
 
-export function createEntityItem(entity){
+export function createEntityItem(entity, storedDocuments){
   const li = document.createElement('li');
   li.className = 'entity-item';
   const custom = getConfig().customFields.filter(f => f.target === 'entity');
@@ -120,14 +109,15 @@ export function createEntityItem(entity){
     (customBits ? `<div class="muted">${customBits}</div>` : '');;
   const docs = document.createElement('div');
   docs.className = 'entity-documents';
-  renderDocumentsFor(entity, docs);
+  renderDocumentsFor(entity, docs, storedDocuments);
   li.appendChild(meta);
   li.appendChild(docs);
   return li;
 }
 
-export function renderDocumentsFor(entity, container){
-  const documents = loadDocuments().filter(d => d.entity_id === entity.entity_id);
+// `storedDocuments` evita releer el almacenamiento por cada resultado listado.
+export function renderDocumentsFor(entity, container, storedDocuments = loadDocuments()){
+  const documents = storedDocuments.filter(d => d.entity_id === entity.entity_id);
   const heading = document.createElement('div');
   heading.className = 'muted';
   heading.textContent = labelFor('documents') + ':';

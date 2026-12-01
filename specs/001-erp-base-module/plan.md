@@ -25,6 +25,7 @@ La aplicación será construida principalmente con HTML, CSS y JavaScript vanill
 **Tiempo real**: Actualización por evento con staleness máxima de 2 s para dashboard, presupuestos y alertas; sin sondeo continuo  
 **Concurrencia**: Toda mutación relee el snapshot y compara `revision`/`updatedAt`; en conflicto bloquea la escritura y exige recargar o reintentar  
 **Identidad fiscal**: RUT chileno validado con módulo 11 y formateado `XX.XXX.XXX-X`, con valor único entre proveedores  
+**Búsqueda tolerante** (FR-052 a FR-057): una única función compartida en `src/search.js`, sin dependencias nuevas; similitud ≥60 % por distancia de edición, resultados mientras se escribe y p95 ≤500 ms con 500 registros  
 **Restricciones**: Huella mínima de librerías, despliegue simple, sin backend requerido; la estructura debe mantenerse extensible para módulos personalizados  
 **Riesgo aceptado**: Sin backend no se garantiza autenticación criptográfica ni inmutabilidad de auditoría frente a manipulación del navegador; se documenta como limitación de la Prueba de Concepto  
 **Escala/Alcance**: Módulo base con CRUD de datos maestros (Entidad), Documentos de Compra, `lineasDetalle`, búsqueda, navegación y perfil de referencia Adquisiciones y Compras con HU1-HU18
@@ -38,6 +39,8 @@ La aplicación será construida principalmente con HTML, CSS y JavaScript vanill
 - Experiencia de Usuario (III): Los mensajes de validación, estados vacíos, confirmaciones de salida, redirección por sesión, foco/ARIA y el comportamiento de navegación serán idénticos en todas las vistas; se validarán en las pruebas de aceptación de cada historia.
 - Rendimiento (IV): Con 500 registros se medirán p95 ≤500 ms para búsqueda y render inicial ≤1.000 ms; `revision`/`updatedAt` evita reescrituras innecesarias y el dashboard se actualiza solo por eventos.
 - Riesgo justificado: La autenticación y la auditoría solo-cliente no cumplen garantías criptográficas ni de inmutabilidad frente a manipulación local; se acepta explícitamente para la Prueba de Concepto y se compensa con controles funcionales, validación de esquema en restauración y documentación del riesgo.
+
+- Búsqueda tolerante (I-IV): la lógica de comparación vive en un solo módulo puro (I), con pruebas unitarias y de integración escritas antes del cambio (II), el mismo comportamiento y estado vacío en todos los buscadores (III) y medición p95 ≤500 ms con 500 registros (IV). Sin violaciones nuevas, tanto antes como después del diseño.
 
 ## Estructura del Proyecto
 
@@ -64,6 +67,7 @@ src/
 ├── storage.js                    (CRUD, esquema, revision/updatedAt, backup/restore, auditoría, eventos y reglas de dominio)
 ├── module-config.js              (perfil activo, terminología, campos, ciclo de vida, líneas de detalle y totales)
 ├── rut.js                        (normalización, validación módulo 11 y formato XX.XXX.XXX-X)
+├── search.js                     (búsqueda tolerante compartida: normalización, similitud y orden; sin DOM ni storage)
 ├── dom.js                        (helpers DOM, focus/ARIA, escape de texto y confirmación de cambios sin guardar)
 ├── mock-data.js                  (fixtures sintéticas autorizadas; sin proveedor real)
 ├── approval.js                   (reglas de aprobación reutilizadas por bandeja y panel)
@@ -208,6 +212,30 @@ La exportación produce un único archivo JSON con `schemaVersion`, `exportedAt`
 ## Tiempo Real y Rendimiento
 
 No se usa sondeo continuo. Los cambios de estado, recepciones, pagos y presupuestos emiten eventos consumidos por `dashboard.js`, las alertas de OC atrasadas y los saldos presupuestarios; la UI se considera actualizada cuando el evento es visible, con staleness ≤2 s. Las listas de hasta 500 registros se renderizan con actualizaciones incrementales del DOM y búsqueda indexada en memoria; las metas verificables son p95 ≤500 ms para búsqueda y render inicial ≤1.000 ms, medidas desde la interacción hasta el resultado visible.
+
+## Búsqueda Tolerante Compartida (FR-052 a FR-057)
+
+**Problema actual**: cada buscador compara texto a su manera. `searchEntities` y `searchDocuments` (`src/storage.js`) no quitan tildes, por lo que "biobio" no encuentra "Biobío"; `filterEntities`, `filterUsers` y `filterReceptionOrders` las quitan, pero exigen coincidencia literal y no ordenan por parecido.
+
+**Diseño**: `src/search.js` concentra la normalización, la similitud y el orden según [contracts/search.md](contracts/search.md). Cada buscador conserva sus filtros de estado o rol, declara qué campos visibles aporta (sección "Búsqueda tolerante" de [data-model.md](data-model.md)) y delega la comparación. Con el término vacío, cada vista mantiene su comportamiento y orden actuales.
+
+| Buscador | Punto de cambio |
+|---|---|
+| Pantalla Buscar: entidades/proveedores | `searchEntities` en `src/storage.js` |
+| Pantalla Buscar: documentos | `searchDocuments` en `src/storage.js` (deja de buscar por `entity_id`; suma proveedor y líneas) |
+| Tabla de proveedores | `filterEntities` en `src/components/entity-list.js` |
+| Usuarios | `filterUsers` en `src/components/user-management.js` |
+| Recepciones | `filterReceptionOrders` en `src/components/reception-list.js` |
+| Búsqueda global del panel | `wireGlobalSearch` replica el término en los campos de proveedores y documentos; hereda el cambio sin lógica propia |
+| Catálogo de productos | No se encontró un buscador en pantalla (`findCatalogItem` es consulta exacta por código). `src/components/catalog-suggest.js` añade sugerencias al campo Producto en `src/components/detail-lines.js` y `src/components/requisition-form.js` |
+
+**Permisos**: la función recibe solo los registros que la vista ya puede mostrar; filtra y ordena, nunca amplía el conjunto visible.
+
+**Rendimiento**: normalización una vez por llamada, descarte previo por diferencia de largo y distancia calculada solo cuando puede alcanzar el umbral. Se actualiza con el evento `input`; no se añade índice persistido.
+
+**Impacto en pruebas**: `tests/integration/search-entities.test.js` espera un único resultado para "IT-0499"; con FR-055 aparecen códigos parecidos, así que la prueba debe exigir que "IT-0499" sea el primero. Las aserciones de cantidad en `reception.test.js`, `user-management.test.js` y `custom-fields.test.js` se revisan con el mismo criterio.
+
+**Consecuencia aceptada**: el 60 % se aplica también a números y códigos y basta una palabra coincidente (FR-055, FR-056), por lo que algunas búsquedas devuelven listas largas; el orden pone primero la coincidencia exacta.
 
 ## Resolución de Módulos Huérfanos
 

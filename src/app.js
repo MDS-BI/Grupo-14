@@ -171,13 +171,14 @@ function populateEditDocumentSelect(){
 }
 
 function refreshSearch(){
-  renderSearchResults(qs('search-results-list'), qs('search-empty'), searchEntities(qs('search-input').value), (e) => createEntityItem(e));
+  const documents = loadDocuments();
+  renderSearchResults(qs('search-results-list'), qs('search-empty'), searchEntities(qs('search-input').value), (e) => createEntityItem(e, documents));
 }
 
-function createDocumentSearchItem(doc){
+function createDocumentSearchItem(doc, entities){
   const li = document.createElement('li');
   li.className = 'document-item';
-  const entity = loadEntities().find(e => e.entity_id === doc.entity_id);
+  const entity = entities.find(e => e.entity_id === doc.entity_id);
   const parts = [
     `${doc.series ? `${doc.series}-` : ''}${doc.folio ?? ''}`.trim(),
     entity ? entity.name : '',
@@ -190,7 +191,8 @@ function createDocumentSearchItem(doc){
 
 function refreshDocumentSearch(){
   if(!qs('doc-search-results-list')) return;
-  renderSearchResults(qs('doc-search-results-list'), qs('doc-search-empty'), searchDocuments(qs('doc-search-input').value), createDocumentSearchItem);
+  const entities = loadEntities();
+  renderSearchResults(qs('doc-search-results-list'), qs('doc-search-empty'), searchDocuments(qs('doc-search-input').value), (doc) => createDocumentSearchItem(doc, entities));
 }
 
 function refreshEntities(){
@@ -432,6 +434,12 @@ function handleToggleUserActive(user){
 function showMockDataMessage(counts){
   const message = qs('mock-data-message');
   if(!message) return;
+  message.classList.toggle('is-success', Boolean(counts));
+  if(!counts){
+    message.textContent = 'No se cargaron datos de prueba: ya hay datos guardados en este navegador y no se sobrescriben.';
+    message.hidden = false;
+    return;
+  }
   message.textContent = `Datos de prueba cargados: ${counts.users} usuarios, ${counts.entities} proveedores, ${counts.documents} órdenes de compra, ${counts.requisitions} solicitudes pendientes, ${counts.issuedOrders} órdenes emitidas y ${counts.receptions} recepciones.`;
   message.hidden = false;
 }
@@ -439,6 +447,10 @@ function showMockDataMessage(counts){
 function handleLoadMockData(){
   if(!can(PERMISSIONS.USERS_MANAGE)) return;
   const counts = injectMockData();
+  if(!counts){
+    showMockDataMessage(null);
+    return;
+  }
   selectedApprovalId = null;
   selectedReceptionOrderId = null;
   selectedEntityId = null;
@@ -862,7 +874,7 @@ function applyLabels(config){
   qs('edit-document-heading').textContent = `Editar o eliminar ${articulo(document_)} ${document_.toLowerCase()}`;
   qs('search-view-heading').textContent = `Buscar ${entities}`;
   qs('search-heading').textContent = `Buscar ${articulo(entity)} ${entity.toLowerCase()}`;
-  qs('search-input').placeholder = 'Buscar por nombre, código, categoría...';
+  qs('search-input').placeholder = 'Buscar por nombre, RUT, código u otro dato...';
   qs('search-input').setAttribute('aria-label', `Buscar ${entities.toLowerCase()}`);
   qs('search-empty').textContent = 'Sin coincidencias para tu búsqueda.';
   qs('delete-entity').textContent = `Eliminar ${articulo(entity)} ${entity.toLowerCase()} ${seleccionada(entity)}`;

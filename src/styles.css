@@ -1231,3 +1231,16 @@ button.danger:hover { background: var(--red-soft); border-color: var(--red); }
   .profile-switcher label { display: none; }
   .profile-switcher select { min-width: 0; width: 100%; }
 }
+
+/* Sugerencias del catálogo (US17) */
+.catalog-suggest {
+  margin-top: 4px; max-height: 220px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: var(--r-md); box-shadow: var(--shadow-card);
+}
+.catalog-suggest ul { margin: 0; padding: 0; list-style: none; }
+.catalog-suggest li { padding: 8px 10px; cursor: pointer; }
+.catalog-suggest li:hover,
+.catalog-suggest li[aria-selected="true"] { background: var(--surface-3); }
+.catalog-suggest p { margin: 0; padding: 0 10px; }
+.catalog-suggest p:not(:empty) { padding: 8px 10px; }

@@ -1,5 +1,6 @@
 import { currentUser } from '../auth.js';
 import { DEPARTMENTS, DEPARTMENT_BUDGETS, costCenterForDepartment } from '../storage.js';
+import { attachCatalogSuggest } from './catalog-suggest.js';
 
 function qs(id){ return document.getElementById(id); }
 
@@ -62,6 +63,11 @@ function createLine(line = {}, index){
   row.appendChild(field('Cantidad *', cantidad, `error-linea-${index}-cantidad`));
   row.appendChild(field('Unidad', unidad));
   row.appendChild(field('Precio estimado', precio, `error-linea-${index}-precioEstimado`));
+  attachCatalogSuggest(descripcion, (item) => {
+    descripcion.value = item.descripcion;
+    unidad.value = item.unidadMedida;
+    precio.value = String(item.precioReferencia);
+  });
 
   const removeWrap = document.createElement('div');
   removeWrap.className = 'detail-line-remove';

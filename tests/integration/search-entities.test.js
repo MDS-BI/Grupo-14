@@ -1,3 +1,4 @@
+/* global performance */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -66,10 +67,36 @@ describe('User Story 8 - search and find entities quickly', () => {
     qs('search-input').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     const elapsed = Date.now() - start;
     const items = [...qs('search-results-list').querySelectorAll('.entity-item')];
-    expect(items.length).toBe(1);
+    // FR-055: también aparecen códigos parecidos, pero el exacto va primero.
     expect(items[0].textContent).toContain('IT-0499');
     expect(elapsed).toBeLessThan(1000);
   });
+
+  it('keeps p95 search time within 500 ms with 500 entities (FR-054, SC-002)', () => {
+    const words = ['Insumos', 'Servicios', 'Comercial', 'Ferretería', 'Distribuidora'];
+    for(let i = 0; i < 500; i++){
+      addEntity({
+        name: `${words[i % words.length]} Número ${i} SpA`, code: `IT-${String(i).padStart(4, '0')}`,
+        email: `contacto${i}@proveedor.cl`, address: `Avenida Central ${i}, Concepción`, description: 'Proveedor de materiales'
+      });
+    }
+    qs('nav-search').click();
+    const terms = [
+      'insumos', 'insunos', 'ferreteria', 'ferreteira', 'IT-0499', 'it0001', 'comercial numero 12', 'servisios',
+      'distribuidora spa', 'concepcion', 'contacto250', 'avenida central', 'materiales', 'proveedor', 'numero',
+      'insumos industriales biobio', 'zzzzzzzz', 'spa', 'comrcial', 'central 300 concepcion'
+    ];
+    const times = terms.map(term => {
+      const start = performance.now();
+      qs('search-input').value = term;
+      qs('search-input').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      return performance.now() - start;
+    }).sort((a, b) => a - b);
+    const p95 = times[Math.ceil(times.length * 0.95) - 1];
+    process.stdout.write(`p95 de búsqueda con 500 entidades: ${p95.toFixed(0)} ms (máximo ${times.at(-1).toFixed(0)} ms)
+`);
+    expect(p95).toBeLessThanOrEqual(500);
+  }, 60000);
 
   it('searches documents by folio and justification', () => {
     const entity = addEntity({ name: 'Acme', code: 'AC-001' });

@@ -29,7 +29,7 @@
           <div class="topbar-search" role="search">
             <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             <label class="sr-only" for="global-search">Buscar registros</label>
-            <input id="global-search" type="search" autocomplete="off" placeholder="Buscar por nombre, código o categoría…" />
+            <input id="global-search" type="search" autocomplete="off" placeholder="Buscar proveedores y documentos…" />
             <kbd aria-hidden="true">/</kbd>
           </div>
 
@@ -240,7 +240,7 @@
               <button type="button" class="action-card" id="action-load-mock-data">
                 <span class="action-icon tone-amber" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"></path><path d="m7.5 10.5 4.5 4.5 4.5-4.5"></path><path d="M4 20h16"></path></svg></span>
                 <strong>Cargar Datos de Prueba</strong>
-                <span class="muted">7 proveedores, 150 órdenes de compra y más</span>
+                <span class="muted">8 proveedores, 150 órdenes de compra y más</span>
                 <span class="action-arrow" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
               </button>
             </div>
@@ -265,7 +265,7 @@
             <div class="table-toolbar">
               <div class="search-field">
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                <input id="entity-table-search" type="search" autocomplete="off" placeholder="Buscar por nombre o RUT..." aria-label="Buscar proveedores por nombre o RUT" />
+                <input id="entity-table-search" type="search" autocomplete="off" placeholder="Buscar por nombre, RUT u otro dato..." aria-label="Buscar proveedores" />
               </div>
               <label class="filter-field" for="entity-status-filter">
                 <span>Estado</span>
@@ -594,7 +594,7 @@
             <h2 id="search-heading">Buscar una entidad</h2>
             <div class="search-field">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-              <input id="search-input" name="search-input" placeholder="Buscar por nombre, código, categoría..." aria-label="Buscar entidades" />
+              <input id="search-input" name="search-input" placeholder="Buscar por nombre, RUT, código u otro dato..." aria-label="Buscar entidades" />
             </div>
           </section>
 
@@ -602,7 +602,7 @@
             <h2 id="doc-search-heading">Buscar un documento</h2>
             <div class="search-field">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-              <input id="doc-search-input" name="doc-search-input" placeholder="Buscar por folio, justificación o notas..." aria-label="Buscar documentos" />
+              <input id="doc-search-input" name="doc-search-input" placeholder="Buscar por folio, proveedor u otro dato..." aria-label="Buscar documentos" />
             </div>
             <div id="doc-search-empty" class="empty empty-search" hidden>Sin coincidencias para tu búsqueda.</div>
             <ul id="doc-search-results-list" class="record-list" aria-live="polite"></ul>
@@ -678,8 +678,8 @@
               <div class="table-toolbar">
                 <div class="search-field">
                   <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                  <label class="sr-only" for="user-search">Buscar usuarios por nombre o correo</label>
-                  <input id="user-search" type="search" autocomplete="off" placeholder="Buscar por nombre o correo…" />
+                  <label class="sr-only" for="user-search">Buscar usuarios</label>
+                  <input id="user-search" type="search" autocomplete="off" placeholder="Buscar por nombre, correo u otro dato…" />
                 </div>
                 <label class="filter-field" for="user-role-filter">Rol
                   <select id="user-role-filter"><option value="">Todos los roles</option></select>
@@ -889,7 +889,7 @@
               <div class="table-toolbar inbox-toolbar">
                 <div class="search-field">
                   <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-                  <input id="reception-search" type="search" autocomplete="off" placeholder="Buscar por folio o proveedor..." aria-label="Buscar órdenes por folio o proveedor" />
+                  <input id="reception-search" type="search" autocomplete="off" placeholder="Buscar por folio, proveedor u otro dato..." aria-label="Buscar órdenes por recibir" />
                 </div>
                 <label class="filter-field" for="reception-status-filter">
                   <span>Estado</span>

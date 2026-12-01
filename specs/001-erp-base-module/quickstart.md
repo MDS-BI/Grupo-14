@@ -99,3 +99,21 @@ La generación de identidad, marcas de tiempo, integridad referencial entre enti
 ## Limitación de seguridad aceptada
 
 Esta fase opera solo en el navegador con `localStorage`; no hay backend de autenticación. La sesión, los roles y la segregación son una simulación de producto aceptada explícitamente en la especificación (I9). No introduce credenciales ni secretos.
+
+## Búsqueda tolerante
+
+Reglas y casos en [contracts/search.md](contracts/search.md).
+
+1. Registre el proveedor **Insumos Industriales Biobío SpA** y otro que solo comparta la palabra "Insumos".
+2. En la búsqueda global escriba `biobio`, `BIO BIO`, `bío-bío` y `bibio`: el proveedor aparece sin presionar Enter.
+3. Escriba `insumos biobio`: ambos aparecen y Biobío va primero.
+4. Escriba su RUT sin puntos ni guion: aparece.
+5. Repita una búsqueda sin tildes en la tabla de proveedores, documentos, usuarios, recepciones y el campo Producto: el comportamiento es el mismo.
+6. Escriba un término sin parecido: se muestra el estado vacío.
+7. Ejecute `npm run test`, `npm run lint` y `npm run build`; la prueba de 500 registros debe cumplir p95 ≤500 ms.
+
+## Datos de prueba
+
+1. Con el almacenamiento vacío, entre como **Administrador del sistema** y pulse **Cargar Datos de Prueba** en el panel.
+2. Si ya hay datos guardados, el botón no escribe nada y lo informa.
+3. La carga incluye todas las colecciones; las fechas son relativas al día de la carga.

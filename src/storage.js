@@ -1,3 +1,4 @@
+import { normalizeWords, searchRecords } from './search.js';
 import { getConfig, computeSubtotalLinea, subtotalFromLineas, applyTotalesToCabecera, DEFAULT_TAX_RATE } from './module-config.js';
 import { can, currentUser, isAdmin, roleLabel, ROLE_KEYS, PERMISSIONS } from './auth.js';
 import { cleanRut, formatRut, validateRut } from './rut.js';
@@ -84,13 +85,45 @@ export function saveEntities(entities){ writeJson(ENTITIES_KEY, entities); }
 export function loadDocuments(){ return readJson(DOCUMENTS_KEY, []); }
 export function saveDocuments(documents){ writeJson(DOCUMENTS_KEY, documents); }
 
+// Campos visibles buscables (FR-057); montos e identificadores internos fuera.
+function customSearchValues(fields, record){
+  return (fields || []).filter(f => f.type !== 'number').map(f => record[f.key]);
+}
+
+export function entitySearchFields(entity){
+  return [
+    entity.name, entity.code, entity.taxId, entity.email, entity.phone, entity.address, entity.category,
+    entity.description, entity.targetDate, entity.paymentTerms, entity.estado || 'Activo',
+    ...customSearchValues(declaredFields('entity'), entity)
+  ];
+}
+
+// Las series oficiales se muestran con cuatro dígitos (OC-0001).
+export function documentSearchLabel(doc){
+  const folio = ['OC', 'SC'].includes(doc.series) ? String(doc.folio ?? '').padStart(4, '0') : doc.folio ?? '';
+  return `${doc.series ? `${doc.series}-` : ''}${folio}`;
+}
+
+export function documentSearchFields(doc, providerName){
+  const lineExtras = getConfig().lineasDetalle?.camposExtra;
+  return [
+    documentSearchLabel(doc), `${doc.series || ''}${doc.folio ?? ''}`, providerName, doc.status, doc.startDate, doc.endDate, doc.fechaEstimadaEntrega,
+    doc.fechaPago, doc.factura, doc.currency, doc.paymentTerms, doc.justificacion, doc.notes,
+    doc.direccionEntrega, doc.instruccionesDespacho,
+    ...customSearchValues(declaredFields('document'), doc),
+    ...(doc.lineasDetalle || []).flatMap(line => [
+      line.producto_id, line.descripcion, line.unidadMedida, ...customSearchValues(lineExtras, line)
+    ])
+  ];
+}
+
 export function searchDocuments(term){
-  const query = String(term || '').trim().toLowerCase();
-  if(!query) return [];
-  return loadDocuments().filter(d =>
-    [d.series, d.folio, d.justificacion, d.notes, d.status, d.entity_id]
-      .some(value => String(value ?? '').toLowerCase().includes(query))
-  );
+  if(normalizeWords(term).length === 0) return [];
+  const providers = new Map(loadEntities().map(e => [e.entity_id, e.name]));
+  return searchRecords(loadDocuments(), term, {
+    getFields: doc => documentSearchFields(doc, providers.get(doc.entity_id)),
+    getLabel: documentSearchLabel
+  });
 }
 
 export function loadUsers(){ return readJson(USERS_KEY, []); }
@@ -1581,10 +1614,7 @@ export function clearAll(){
 }
 
 export function searchEntities(term){
-  const q = (term||'').trim().toLowerCase();
-  if(!q) return loadEntities();
-  const fields = ['name', 'code', 'taxId', 'email', 'phone', 'address', 'category', 'description', 'targetDate', 'paymentTerms', ...declaredFields('entity').map(f => f.key)];
-  return loadEntities().filter(e => fields.some(f => String(e[f] ?? '').toLowerCase().includes(q)));
+  return searchRecords(loadEntities(), term, { getFields: entitySearchFields, getLabel: e => e.name });
 }
 
 // ---------------------------------------------------------------------------

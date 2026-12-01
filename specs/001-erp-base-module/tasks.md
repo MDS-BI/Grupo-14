@@ -632,3 +632,74 @@ Task: "Marcado de la vista de usuarios en index.html"
 
 - T151 y T152 pueden ejecutarse en paralelo; T153 depende de T151; T154 depende de T153; T155 depende de T152; T156 y T157 dependen de T154; T158 depende de T155, T156 y T157
 
+---
+
+## Fase 34: Fundacional - Motor de búsqueda tolerante compartido (FR-053, FR-055, FR-056)
+
+**Propósito**: Crear la única función de comparación que usarán todos los buscadores. Bloquea las Fases 35 y 36. Reglas en `specs/001-erp-base-module/contracts/search.md`.
+
+**Prueba Independiente**: Los casos de aceptación de `contracts/search.md` pasan como pruebas unitarias sin DOM ni `localStorage`.
+
+- [X] T159 Crear `tests/unit/search.test.js` (debe fallar antes de T160) con: normalización de mayúsculas, tildes, ñ, ü, espacios y puntuación; "biobio", "BIO BIO", "bío-bío", "biobío," y "bibio" encuentran "Insumos Industriales Biobío SpA"; "761234567" encuentra "76.123.456-7"; similitud de "bibio"/"biobio" ≈0,83; se incluye exactamente 0,6 y se excluye un valor inferior; "insumos biobio" ordena primero el registro con dos coincidencias; "OC-0001" precede a "OC-0002" y ambos aparecen; desempate final alfabético; término vacío o solo puntuación devuelve todos en su orden original; no se modifica el arreglo de entrada; sin coincidencias devuelve `[]`
+- [X] T160 Crear `src/search.js`, sin dependencias, DOM ni storage, exportando `normalizeWords(text)`, `similarity(a, b)` (Levenshtein: `1 − distancia / largo mayor`) y `searchRecords(records, term, { getFields, getLabel })` según `specs/001-erp-base-module/contracts/search.md`: separar por espacios, comas y punto y coma; compactar cada palabra; similitud 1 por contención en la forma compacta del campo; umbral entero `5 × (largo − distancia) ≥ 3 × largo` con descarte previo por diferencia de largo; incluir si coincide al menos una palabra; ordenar por coincidencias, suma de similitudes, exactas y `getLabel` con `localeCompare(..., 'es')`; hacer pasar T159
+
+**Punto de control**: `npx vitest run tests/unit/search.test.js` pasa.
+
+---
+
+## Fase 35: Historia de Usuario 8 - Búsqueda tolerante en todos los buscadores (Prioridad: P2; FR-052 a FR-057)
+
+**Objetivo**: Que la pantalla Buscar, la búsqueda global, la tabla de proveedores, usuarios y recepciones encuentren datos parecidos mientras se escribe y muestren primero el más parecido.
+
+**Prueba Independiente**: Con el proveedor "Insumos Industriales Biobío SpA", escribir "biobio" o "bibio" en la búsqueda global lo muestra sin presionar Enter; la tabla de proveedores, documentos, usuarios y recepciones se comportan igual.
+
+### Pruebas para la búsqueda tolerante (escribir primero; deben fallar)
+
+- [X] T161 [P] [US8] Crear `tests/integration/fuzzy-search.test.js` (montaje igual al de `tests/integration/search-entities.test.js`) disparando solo eventos `input`: en `global-search`, `search-input` y `entity-table-search` los términos de `contracts/search.md` muestran el proveedor Biobío y ordenan el más parecido primero; `doc-search-input` encuentra por proveedor sin tilde, folio "OC-0001" y descripción de línea; un término sin parecido muestra el estado vacío; el filtro de estado de la tabla se sigue aplicando
+- [X] T162 [P] [US8] Añadir a `tests/unit/storage.test.js` casos de campos buscables: `searchEntities` no coincide por `id`, `entity_id`, `revision`, límite de crédito ni campos personalizados numéricos o no declarados; `searchDocuments` no coincide por identificadores internos, importes ni cantidades, devuelve `[]` con término vacío y encuentra por tipo, estado, fecha, justificación, notas, proveedor, líneas y campos personalizados declarados
+- [X] T163 [P] [US8] Crear `tests/unit/search-views.test.js` para `filterUsers` (nombre, cuenta, correo, RUT sin puntos, rol visible, departamento, estado; nunca contraseña, hash ni sal; filtro de rol aplicado antes) y `filterReceptionOrders` (folio, proveedor sin tildes o con un error, fechas; filtro de estado aplicado antes); verificar en ambos el orden por parecido y el orden original con término vacío
+
+### Implementación
+
+- [X] T164 [US8] En `src/storage.js` hacer que `searchEntities` use `searchRecords` de `src/search.js` con los campos de Entidad de la sección "Campos buscables (FR-057)" de `specs/001-erp-base-module/data-model.md` y `name` como etiqueta, conservando que el término vacío devuelva todas
+- [X] T165 [US8] En `src/storage.js` crear y exportar `documentSearchFields(doc, providerName)` y `documentSearchLabel(doc)` (serie y folio como se muestran) según `data-model.md`, y hacer que `searchDocuments` use `searchRecords` con el nombre del proveedor resuelto, sin buscar por `entity_id` y devolviendo `[]` con término vacío
+- [X] T166 [P] [US8] En `src/components/entity-list.js` reemplazar la comparación de `filterEntities` (y `normalizeText`) por `searchRecords` con los mismos campos de Entidad que T164, exportando esa lista de campos desde `src/storage.js` para no duplicarla; aplicar antes el filtro de estado
+- [X] T167 [P] [US8] En `src/components/user-management.js` reemplazar la comparación de `filterUsers` (y `normalizeText`) por `searchRecords` con los campos de Usuario de `data-model.md`, usando la misma etiqueta de rol que muestra la tabla; aplicar antes el filtro de rol
+- [X] T168 [P] [US8] En `src/components/reception-list.js` reemplazar la comparación de `filterReceptionOrders` (y `normalizeText`) por `searchRecords` con `documentSearchFields`/`documentSearchLabel` de `src/storage.js` y `order.proveedor`; aplicar antes el filtro de estado (depende de T165)
+- [X] T169 [US8] Verificar en `src/app.js`, `src/components/search-bar.js` y `src/components/dashboard-activity.js` que todos los buscadores refrescan con el evento `input` sin botón ni Enter, respetan el orden recibido y que la búsqueda global replica el término; ajustar en `index.html` y `src/app.js` los placeholders y `aria-label` que prometan solo algunos campos
+- [X] T170 [US8] Actualizar las aserciones que asumen coincidencia literal en `tests/integration/search-entities.test.js` (para "IT-0499" exigir que sea el primer resultado, no el único), `tests/unit/storage.test.js`, `tests/integration/custom-fields.test.js`, `tests/integration/reception.test.js`, `tests/integration/user-management.test.js` y `tests/integration/request-justification.test.js`, sin debilitar las comprobaciones de inclusión, exclusión por campos y estado vacío
+- [X] T171 [US8] Añadir en `tests/integration/search-entities.test.js` la medición con 500 entidades de al menos 20 términos (exactos, con error y de varias palabras) desde el evento `input` hasta el resultado en el DOM, exigiendo p95 ≤500 ms (FR-054, SC-002); si falla, optimizar `src/search.js` reutilizando la normalización por llamada
+
+**Punto de control**: "biobio" encuentra el proveedor en todos los buscadores de esta fase.
+
+---
+
+## Fase 36: Historia de Usuario 17 - Sugerencias de catálogo con búsqueda tolerante (Prioridad: P1; FR-052, FR-054, FR-057)
+
+**Objetivo**: Ofrecer al escribir un producto una lista de sugerencias del catálogo ordenada por parecido, en las líneas de solicitudes y de documentos.
+
+**Prueba Independiente**: Con un producto activo "Resma papel carta", escribir "rezma" en una línea lo sugiere; al elegirlo se completan los datos de la línea; un producto inactivo no aparece.
+
+- [X] T172 [P] [US17] Crear `tests/integration/catalog-search.test.js` (debe fallar antes de T173-T175): en `requisition-lines` y `document-detail-lines`, sugerencias al evento `input` por código, descripción y categoría con tildes omitidas o un error; orden por parecido; exclusión de inactivos; sin búsqueda por precio de referencia; selección con ratón y teclado; Escape cierra; sin coincidencias muestra estado vacío y permite texto libre
+- [X] T173 [US17] Crear `src/components/catalog-suggest.js` con `attachCatalogSuggest(input, onSelect)`, usando `loadCatalog` de `src/storage.js` (solo `active !== false`) y `searchRecords` de `src/search.js` con los campos de catálogo de `data-model.md`; lista accesible (`role="listbox"`, flechas, Enter, Escape), texto escapado mediante `textContent` y estilos en `src/styles.css`
+- [X] T174 [P] [US17] En `src/components/requisition-form.js` conectar las sugerencias al campo "Producto o servicio" de cada línea y completar al elegir la descripción, unidad y precio estimado desde el catálogo, sin cambiar la forma del payload (depende de T173)
+- [X] T175 [P] [US17] En `src/components/detail-lines.js` conectar las sugerencias al campo Producto de cada línea y completar al elegir `producto_id`, descripción, unidad (si está entre las opciones) y precio unitario, recalculando importe y totales (depende de T173)
+
+**Punto de control**: El catálogo se busca con las mismas reglas que el resto de buscadores.
+
+---
+
+## Fase 37: Verificación de la búsqueda tolerante
+
+- [ ] T176 Validar los pasos de la sección "Búsqueda tolerante" de `specs/001-erp-base-module/quickstart.md` en el navegador y corregir la sección si algún paso no corresponde a la interfaz
+- [ ] T177 Ejecutar `npm run test`, `npm run lint` y `npm run build` como gate de FR-052 a FR-057 y corregir regresiones en `tests/` y `src/`
+
+## Dependencias de las Fases 34-37
+
+- Fase 34 depende solo de la base entregada y no requiere las tareas pendientes T109-T150; T159 precede a T160
+- Fase 35 depende de la Fase 34: T161-T163 preceden a la implementación; T164 y T165 son secuenciales (mismo archivo); T166 depende de T164; T168 depende de T165; T169 depende de T164-T168; T170 y T171 dependen de T169
+- Fase 36 depende de la Fase 34 y puede avanzar en paralelo con la Fase 35; T172 precede a T173; T174 y T175 dependen de T173. T138 (pendiente) debe reutilizar `catalog-suggest.js` en lugar de crear otro selector
+- Fase 37 depende de las Fases 35 y 36
+- Paralelismo: T161/T162/T163; T166/T167 tras T164; T174/T175 tras T173
+- MVP: Fase 34 y T161, T164 y T169 (corrige "biobio" en la pantalla Buscar); después el resto de la Fase 35, la Fase 36 y la Fase 37
+

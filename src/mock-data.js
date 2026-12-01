@@ -1,83 +1,72 @@
+// Base de datos ficticia del módulo. Todos los nombres, RUT, correos y montos
+// son sintéticos. La carga es manual (botón "Cargar Datos de Prueba") y solo
+// escribe cuando no hay datos guardados.
 import {
   DOCUMENT_STATUS,
   ISSUED_ORDER_STATUSES,
   REQUISITION_STATUS,
-  clearAll,
+  costCenterForDepartment,
+  loadAuditEvents,
+  loadCatalog,
+  loadDepartments,
+  loadBudgets,
+  loadDocuments,
+  loadEntities,
+  loadQuotations,
+  loadReceptions,
+  loadRequisitions,
+  loadUsers,
+  saveAuditEvents,
+  saveBudgets,
+  saveCatalog,
+  saveDepartments,
   saveDocuments,
   saveEntities,
+  saveQuotations,
   saveReceptions,
   saveRequisitions,
   saveUsers
 } from './storage.js';
 import { DEFAULT_TAX_RATE, applyTotalesToCabecera, computeSubtotalLinea } from './module-config.js';
+import { roleLabel } from './auth.js';
 import { formatRut, rutVerificador } from './rut.js';
 
 export { formatRut, rutVerificador };
 
 const SEED_VERSION_KEY = 'erp_base_module:mockSeedVersion';
-const SEED_VERSION = '2026-11-v5';
+const SEED_VERSION = '2026-11-v6';
+const DAY = 86400000;
+const MINUTE = 60000;
 
 export const MOCK_COUNTS = Object.freeze({
-  entities: 7,
+  entities: 8,
   users: 20,
   documents: 150,
-  pendingRequisitions: 3,
-  issuedOrders: 44,
-  receptions: 56
+  pendingRequisitions: 4,
+  issuedOrders: 62,
+  receptions: 64
 });
 
-const PARTIAL_EMITTED_COUNT = 8;
+function rut(body){
+  return formatRut(`${body}${rutVerificador(body)}`);
+}
+
+function supplier(name, bodyRut, categoria, contacto, domain, paymentTerms, creditLimit, extra = {}){
+  return {
+    name, taxId: rut(bodyRut), categoriaProveedor: categoria, category: categoria, vendedorContacto: contacto,
+    email: `ventas@${domain}.example`, paymentTerms, creditLimit, estado: 'Activo', description: categoria, ...extra
+  };
+}
 
 const ENTITY_SEEDS = [
-  {
-    name: 'Insumos Industriales Biobío SpA', code: 'PROV-001', taxId: '76.432.890-6',
-    categoriaProveedor: 'Ferretería y seguridad industrial', category: 'Ferretería y seguridad industrial',
-    vendedorContacto: 'Carlos Mendoza', email: 'cmendoza@insumosbiobio.cl', paymentTerms: '30 días', estado: 'Activo',
-    phone: '+56 41 245 1200', address: 'Av. Coral 1200, Concepción',
-    description: 'Ferretería y seguridad industrial', targetDate: '2026-12-15', creditLimit: 12000000
-  },
-  {
-    name: 'Logística y Transportes del Sur Ltda.', code: 'PROV-002', taxId: '77.120.456-2',
-    categoriaProveedor: 'Transporte de carga y embalaje', category: 'Transporte de carga y embalaje',
-    vendedorContacto: 'Valentina Rojas', email: 'vrojas@transportesdelsur.cl', paymentTerms: '45 días', estado: 'Activo',
-    phone: '+56 41 246 8810', address: 'Av. Colmo 750, Concepción',
-    description: 'Transporte de carga y embalaje', targetDate: '2026-12-20', creditLimit: 18000000
-  },
-  {
-    name: 'Tecnología y Redes Concepción S.A.', code: 'PROV-003', taxId: '96.854.120-K',
-    categoriaProveedor: 'Equipamiento TI y redes', category: 'Equipamiento TI y redes',
-    vendedorContacto: 'Felipe Herrera', email: 'fherrera@tecnoredconce.cl', paymentTerms: 'Contado', estado: 'Activo',
-    phone: '+56 41 223 4470', address: 'Av. Alemania 0520, Concepción',
-    description: 'Equipamiento TI y redes', targetDate: '2027-01-10', creditLimit: 9000000
-  },
-  {
-    name: 'Papelería y Suministros Oficina Chile Ltda.', code: 'PROV-004', taxId: '76.981.234-2',
-    categoriaProveedor: 'Artículos de escritorio e impresión', category: 'Artículos de escritorio e impresión',
-    vendedorContacto: 'Daniela Castro', email: 'dcastro@suministrosofichile.cl', paymentTerms: '30 días', estado: 'Activo',
-    phone: '+56 2 2478 3390', address: 'Calle Manuel Rodríguez 620, Ñuñoa',
-    description: 'Artículos de escritorio e impresión', targetDate: '2026-12-05', creditLimit: 22000000
-  },
-  {
-    name: 'Maestranza y Aceros Talcahuano SpA', code: 'PROV-005', taxId: '77.543.210-1',
-    categoriaProveedor: 'Estructuras metálicas y repuestos', category: 'Estructuras metálicas y repuestos',
-    vendedorContacto: 'Rodrigo Silva', email: 'rsilva@acerostalcahuano.cl', paymentTerms: '60 días', estado: 'Activo',
-    phone: '+56 41 276 5530', address: 'Av. Cristóbal Colón 1850, Talcahuano',
-    description: 'Estructuras metálicas y repuestos', targetDate: '2027-02-01', creditLimit: 18000000
-  },
-  {
-    name: 'Envases y Embalajes Austral Ltda.', code: 'PROV-006', taxId: '76.219.876-2',
-    categoriaProveedor: 'Cartón corrugado y plásticos', category: 'Cartón corrugado y plásticos',
-    vendedorContacto: 'Camila Muñoz', email: 'cmunoz@envasesaustral.cl', paymentTerms: '30 días', estado: 'Activo',
-    phone: '+56 2 2789 4512', address: 'Av. Costanera Norte 890, Recoleta',
-    description: 'Cartón corrugado y plásticos', targetDate: '2027-01-25', creditLimit: 15000000
-  },
-  {
-    name: 'Servicios de Aseo y Mantención Integral SpA', code: 'PROV-007', taxId: '77.890.123-4',
-    categoriaProveedor: 'Insumos químicos y limpieza', category: 'Insumos químicos y limpieza',
-    vendedorContacto: 'Andrés Morales', email: 'amorales@mantencionintegral.cl', paymentTerms: '15 días', estado: 'Inactivo',
-    phone: '+56 2 2634 1190', address: 'Calle Maipo 1450, San Bernardo',
-    description: 'Insumos químicos y limpieza', targetDate: '2026-12-12', creditLimit: 12000000
-  }
+  supplier('Insumos Industriales Biobío SpA', 99900001, 'Ferretería y seguridad industrial', 'Contacto Ficticio Uno', 'insumosbiobio', '30 días', 120000000),
+  supplier('Transportes Quimera Sur Ltda.', 99900002, 'Transporte de carga y embalaje', 'Contacto Ficticio Dos', 'quimerasur', '60 días', 120000000),
+  supplier('Redes Nebulosa Concepción S.A.', 99900003, 'Equipamiento TI y redes', 'Contacto Ficticio Tres', 'redesnebulosa', 'Contado', 120000000),
+  supplier('Insumos Oficina Pliego Imaginario Ltda.', 99900004, 'Artículos de escritorio e impresión', 'Contacto Ficticio Cuatro', 'pliegoimaginario', '30 días', 120000000),
+  supplier('Maestranza Yunque Inventado SpA', 99900005, 'Estructuras metálicas y repuestos', 'Contacto Ficticio Cinco', 'yunqueinventado', '60 días', 120000000),
+  supplier('Embalajes Cartón Lunar Ltda.', 99900006, 'Cartón corrugado y plásticos', 'Contacto Ficticio Seis', 'cartonlunar', '30 días', 120000000),
+  supplier('Servicios Burbuja Integral SpA', 99900007, 'Insumos químicos y limpieza', 'Contacto Ficticio Siete', 'burbujaintegral', 'Contado', 80000000, { estado: 'Inactivo', active: false }),
+  supplier('Servicios Generales Faro Ficticio SpA', 99900008, 'Servicios', 'Contacto Ficticio Ocho', 'faroficticio', '30 días', 120000000)
 ];
 
 const USER_SEEDS = [
@@ -94,7 +83,7 @@ const USER_SEEDS = [
   { username: 'claudia.mena', name: 'Claudia Mena', role: 'aprobador', department: 'General' },
   { username: 'ivan.ramos', name: 'Iván Ramos', role: 'aprobador', department: 'Operaciones' },
   { username: 'mariana.soto', name: 'Mariana Soto', role: 'aprobador', department: 'Compras' },
-  { username: 'paulo.castro', name: 'Paulo Castro', role: 'aprobador', department: 'General' },
+  { username: 'paulo.castro', name: 'Paulo Castro', role: 'aprobador', department: 'TI' },
   { username: 'josefa.campos', name: 'Josefa Campos', role: 'encargado_compras', department: 'Compras' },
   { username: 'andres.pulido', name: 'Andrés Pulido', role: 'encargado_compras', department: 'Compras' },
   { username: 'carmen.vega', name: 'Carmen Vega', role: 'encargado_compras', department: 'Compras' },
@@ -103,273 +92,506 @@ const USER_SEEDS = [
   { username: 'oscar.araya', name: 'Óscar Araya', role: 'encargado_recepcion', department: 'Operaciones', active: false }
 ];
 
-const PRODUCTS = [
-  { sku: 'INS-001', descripcion: 'Laptop Lenovo ThinkPad E14', unidadMedida: 'unidades', precioUnitario: 780000 },
-  { sku: 'INS-002', descripcion: 'Monitor LG de 24 pulgadas', unidadMedida: 'unidades', precioUnitario: 145000 },
-  { sku: 'INS-003', descripcion: 'Silla ergonómica de oficina', unidadMedida: 'unidades', precioUnitario: 89000 },
-  { sku: 'INS-004', descripcion: 'Papel A4 caja de 500 hojas', unidadMedida: 'cajas', precioUnitario: 12500 },
-  { sku: 'INS-005', descripcion: 'Aceite industrial ISO 46', unidadMedida: 'litros', precioUnitario: 9800 },
-  { sku: 'INS-006', descripcion: 'Acero estructural ASTM A36', unidadMedida: 'kg', precioUnitario: 2100 },
-  { sku: 'INS-007', descripcion: 'Servicio de mantención preventiva', unidadMedida: 'unidades', precioUnitario: 250000 },
-  { sku: 'INS-008', descripcion: 'Cinta transportadora de 60 cm', unidadMedida: 'metros', precioUnitario: 32000 },
-  { sku: 'INS-009', descripcion: 'Impresora láser multifunción', unidadMedida: 'unidades', precioUnitario: 320000 },
-  { sku: 'INS-010', descripcion: 'Licencia anual de software ERP', unidadMedida: 'unidades', precioUnitario: 180000 },
-  { sku: 'INS-011', descripcion: 'Interruptor automático industrial', unidadMedida: 'unidades', precioUnitario: 10500 }
+const DEPARTMENT_SEEDS = [
+  { name: 'Operaciones', approver: 'ivan.ramos', budget: 15000000 },
+  { name: 'Compras', approver: 'mariana.soto', budget: 12000000 },
+  { name: 'TI', approver: 'paulo.castro', budget: 10000000 },
+  { name: 'General', approver: 'claudia.mena', budget: 6000000 }
 ];
 
-const STATUS_META = {
-  [DOCUMENT_STATUS.APPROVED]: { label: 'Aprobada', tipoDocumento: 'Solicitud de Cotización' },
-  [DOCUMENT_STATUS.ISSUED]: { label: 'Emitida', tipoDocumento: 'Orden de Compra' },
-  [DOCUMENT_STATUS.PARTIALLY_RECEIVED]: { label: 'Recibida parcialmente', tipoDocumento: 'Orden de Compra' },
-  [DOCUMENT_STATUS.REJECTED]: { label: 'Rechazada', tipoDocumento: 'Orden de Compra' },
-  [DOCUMENT_STATUS.RECEIVED]: { label: 'Recibida', tipoDocumento: 'Orden de Compra' }
-};
+// [código, descripción, categoría, unidad, precio de referencia, activo]
+const CATALOG_SEEDS = [
+  ['INS-001', 'Laptop de oficina 14 pulgadas', 'Equipos', 'unidades', 620000],
+  ['INS-002', 'Monitor de 24 pulgadas', 'Equipos', 'unidades', 125000],
+  ['INS-003', 'Silla ergonómica de oficina', 'Equipos', 'unidades', 89000],
+  ['INS-004', 'Resma papel carta', 'Materias primas', 'cajas', 12500],
+  ['INS-005', 'Aceite industrial ISO 46', 'Materias primas', 'litros', 9800],
+  ['INS-006', 'Acero estructural en barra', 'Materias primas', 'kg', 2100],
+  ['SRV-007', 'Servicio de mantención preventiva', 'Servicios', 'unidades', 250000],
+  ['INS-008', 'Cinta transportadora de 60 cm', 'Materias primas', 'metros', 32000],
+  ['INS-009', 'Impresora láser multifunción', 'Equipos', 'unidades', 320000],
+  ['SRV-010', 'Licencia anual de software de gestión', 'Servicios', 'unidades', 180000],
+  ['INS-011', 'Interruptor automático industrial', 'General', 'unidades', 10500],
+  ['SRV-012', 'Servicio de transporte de carga', 'Servicios', 'unidades', 95000],
+  ['INS-013', 'Cartucho de impresión descontinuado', 'General', 'unidades', 18000, false],
+  ['SRV-014', 'Servicio de soporte telefónico antiguo', 'Servicios', 'unidades', 40000, false]
+];
 
+// Estado, cantidad de documentos
 const DOCUMENT_STATUS_PLAN = [
-  [DOCUMENT_STATUS.ISSUED, 38],
-  [DOCUMENT_STATUS.RECEIVED, 6],
-  [DOCUMENT_STATUS.APPROVED, 80],
-  [DOCUMENT_STATUS.REJECTED, 26]
+  [DOCUMENT_STATUS.APPROVED, 50],
+  [DOCUMENT_STATUS.ISSUED, 30],
+  [DOCUMENT_STATUS.PARTIALLY_RECEIVED, 12],
+  [DOCUMENT_STATUS.RECEIVED, 20],
+  [DOCUMENT_STATUS.PAID, 22],
+  [DOCUMENT_STATUS.REJECTED, 16]
 ];
 
-const CENTROS_COSTO = ['CC-TI', 'CC-OPERACIONES', 'CC-PLANTA', 'CC-ADMIN', 'CC-MANTENCION'];
-
-const REQUISITION_ITEMS = {
-  papel: { sku: 'REQ-PAP-001', descripcion: 'Papel A4 caja de 500 hojas', unidadMedida: 'cajas', precioEstimado: 12500 },
-  hdmi: { sku: 'REQ-CAB-002', descripcion: 'Cable HDMI de 2 metros', unidadMedida: 'unidades', precioEstimado: 4500 },
-  mouse: { sku: 'REQ-MOU-003', descripcion: 'Mouse USB óptico', unidadMedida: 'unidades', precioEstimado: 8900 },
-  teclado: { sku: 'REQ-TEC-004', descripcion: 'Teclado USB estándar', unidadMedida: 'unidades', precioEstimado: 12900 },
-  cafe: { sku: 'REQ-CAF-005', descripcion: 'Café molido para oficina', unidadMedida: 'kg', precioEstimado: 7800 },
-  lampara: { sku: 'REQ-LAM-006', descripcion: 'Lámpara LED de escritorio', unidadMedida: 'unidades', precioEstimado: 9500 },
-  libreta: { sku: 'REQ-LIB-007', descripcion: 'Libreta corporativa', unidadMedida: 'unidades', precioEstimado: 3200 },
-  impresion: { sku: 'REQ-IMP-008', descripcion: 'Servicio de impresión de documentos', unidadMedida: 'servicios', precioEstimado: 6000 }
-};
-
+// [solicitante, estado, días desde su creación, justificación, [[producto, cantidad]]]
 const REQUISITION_SEEDS = [
-  { requester: 5, department: 'Operaciones', budgetLine: 'OP-01', justification: 'Se necesitan papeles y cables para la documentación de terreno.', items: [['papel', 2], ['hdmi', 4]] },
-  { requester: 6, department: 'TI', budgetLine: 'TI-02', justification: 'Reposición de periféricos para dos puestos de trabajo nuevos.', items: [['mouse', 2], ['teclado', 1]] },
-  { requester: 9, department: 'General', budgetLine: 'GE-01', justification: 'La lámpara actual de la recepción dejó de funcionar.', items: [['lampara', 1]] }
+  ['ana.torres', REQUISITION_STATUS.PENDING, 2, 'Se necesitan resmas y aceite para el trabajo en terreno.', [['INS-004', 6], ['INS-005', 10]]],
+  ['patricio.vega', REQUISITION_STATUS.PENDING, 3, 'Reposición de monitores para dos puestos nuevos.', [['INS-002', 2]]],
+  ['valentina.cruz', REQUISITION_STATUS.PENDING, 1, 'La silla de recepción dejó de funcionar.', [['INS-003', 1]]],
+  ['fernanda.rios', REQUISITION_STATUS.PENDING, 4, 'Papel para las órdenes del trimestre.', [['INS-004', 20]]],
+  ['diego.silva', REQUISITION_STATUS.APPROVED, 9, 'Interruptores de repuesto para la línea de montaje.', [['INS-011', 15]]],
+  ['fernanda.rios', REQUISITION_STATUS.APPROVED, 8, 'Impresora para el área de compras.', [['INS-009', 1]]],
+  ['patricio.vega', REQUISITION_STATUS.APPROVED, 7, 'Renovación de licencias del equipo de soporte.', [['SRV-010', 4]]],
+  ['ana.torres', REQUISITION_STATUS.IN_QUOTATION, 15, 'Cinta transportadora para reemplazo programado.', [['INS-008', 25]]],
+  ['valentina.cruz', REQUISITION_STATUS.IN_QUOTATION, 14, 'Mantención preventiva de las oficinas.', [['SRV-007', 2]]],
+  ['patricio.vega', REQUISITION_STATUS.IN_QUOTATION, 13, 'Laptops para nuevas incorporaciones.', [['INS-001', 3]]],
+  ['rodrigo.lagos', REQUISITION_STATUS.REJECTED, 40, 'Compra de acero sin programa asociado.', [['INS-006', 500]]],
+  ['diego.silva', REQUISITION_STATUS.REJECTED, 18, 'Transporte adicional no planificado.', [['SRV-012', 3]]]
 ];
 
 function pad(value){
   return String(value).padStart(2, '0');
 }
 
-function isoFromDate(date, hour = '09:00:00.000Z'){
-  return `${date}T${hour}`;
+// Fechas relativas a `reference`: así siempre hay órdenes atrasadas y vigentes.
+function createClock(reference){
+  const base = new Date(reference).getTime() - 60 * MINUTE;
+  return {
+    at: (daysAgo, minutes = 0) => new Date(base - daysAgo * DAY + minutes * MINUTE).toISOString(),
+    day: (daysAgo) => {
+      const date = new Date(base - daysAgo * DAY);
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+  };
 }
 
-function addDays(dateString, days){
-  const date = new Date(`${dateString}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+function auditEvent(list, user, { entityType, entityId, action, from, to, revision = 1, reason, at }){
+  list.push({
+    id: `mock-audit-${String(list.length + 1).padStart(4, '0')}`,
+    tipo: 'EVENTO_DE_AUDITORIA',
+    entidadTipo: entityType,
+    entidadId: entityId,
+    accion: action,
+    estadoAnterior: from,
+    estadoNuevo: to,
+    revision,
+    motivo: reason,
+    userId: user.id,
+    nombre: user.name,
+    rol: roleLabel(user.role),
+    at,
+    createdAt: at
+  });
 }
 
-function folioLabel(doc){
-  const folio = ['OC', 'SC'].includes(doc.series) ? String(doc.folio).padStart(4, '0') : String(doc.folio);
-  return `${doc.series ? `${doc.series}-` : ''}${folio}`;
-}
-
-function buildEntities(){
-  return ENTITY_SEEDS.map((seed, index) => ({
-    id: `mock-entity-${pad(index + 1)}`,
-    entity_id: `mock-proveedor-${pad(index + 1)}`,
-    ...seed,
-    createdAt: isoFromDate(`2026-07-${pad((index % 28) + 1)}`),
-    updatedAt: isoFromDate('2026-11-15')
-  }));
-}
-
-function buildUsers(){
-  return USER_SEEDS.map((seed, index) => {
+function buildUsers(clock, audit){
+  const users = USER_SEEDS.map((seed, index) => {
+    const active = seed.active !== false;
     return {
       id: `mock-user-${pad(index + 1)}`,
       username: seed.username,
       name: seed.name,
       email: `${seed.username}@empresa.cl`,
-      rut: formatRut(`${12345000 + index + 1}${rutVerificador(12345000 + index + 1)}`),
+      rut: rut(12345000 + index + 1),
       department: seed.department,
       role: seed.role,
-      active: seed.active !== false,
-      lastAccess: isoFromDate(
-        `2026-11-${pad(8 + (index % 10))}`,
-        `${pad(8 + (index % 10))}:${pad((index * 7) % 60)}:00.000Z`
-      ),
-      createdAt: isoFromDate(`2026-07-${pad((index % 28) + 1)}`),
-      updatedAt: isoFromDate('2026-11-15')
+      active,
+      revision: active ? 1 : 2,
+      lastAccess: clock.at(active ? index % 10 : 90, index),
+      createdAt: clock.at(220, index),
+      updatedAt: clock.at(active ? 220 : 90, index)
     };
+  });
+  const admin = users[0];
+  users.forEach(user => {
+    auditEvent(audit, admin, { entityType: 'usuario', entityId: user.id, action: 'crear', at: user.createdAt });
+    if(!user.active) auditEvent(audit, admin, { entityType: 'usuario', entityId: user.id, action: 'desactivar', revision: 2, at: user.updatedAt });
+  });
+  return users;
+}
+
+function buildDepartments(users, clock, audit){
+  const admin = users[0];
+  const departments = [];
+  const budgets = [];
+  DEPARTMENT_SEEDS.forEach((seed, index) => {
+    const createdAt = clock.at(210, index);
+    const department = {
+      id: `mock-department-${pad(index + 1)}`,
+      name: seed.name,
+      code: costCenterForDepartment(seed.name),
+      approverId: users.find(u => u.username === seed.approver).id,
+      active: true,
+      revision: 1,
+      createdAt,
+      updatedAt: createdAt
+    };
+    departments.push(department);
+    auditEvent(audit, admin, { entityType: 'departamento', entityId: department.id, action: 'crear', to: 'Activo', at: createdAt });
+    const budgetAt = clock.at(205, index);
+    budgets.push({ department: seed.name, total: seed.budget, revision: 1, updatedAt: budgetAt });
+    auditEvent(audit, admin, { entityType: 'presupuesto', entityId: seed.name, action: 'ajustar', reason: 'Presupuesto anual', at: budgetAt });
+  });
+  return { departments, budgets };
+}
+
+function buildEntities(users, clock, audit){
+  const admin = users[0];
+  return ENTITY_SEEDS.map((seed, index) => {
+    const active = seed.estado === 'Activo';
+    const entity = {
+      id: `mock-entity-${pad(index + 1)}`,
+      entity_id: `mock-proveedor-${pad(index + 1)}`,
+      code: `PROV-${String(index + 1).padStart(3, '0')}`,
+      phone: `+56 9 0000 ${String(index + 1).padStart(4, '0')}`,
+      address: `Calle Ficticia ${100 + index}, Concepción`,
+      targetDate: clock.day(-30 - index),
+      active,
+      ...seed,
+      revision: active ? 1 : 2,
+      createdAt: clock.at(200, index),
+      updatedAt: clock.at(active ? 200 : 25, index)
+    };
+    auditEvent(audit, admin, { entityType: 'proveedor', entityId: entity.id, action: 'crear', to: 'Activo', at: entity.createdAt });
+    if(!active) auditEvent(audit, admin, { entityType: 'proveedor', entityId: entity.id, action: 'desactivar', to: 'Inactivo', revision: 2, at: entity.updatedAt });
+    return entity;
   });
 }
 
-function buildDocuments(entities, users){
-  const statuses = DOCUMENT_STATUS_PLAN.flatMap(([status, count]) => Array.from({ length: count }, () => status));
-  const folioCounters = { BOR: 3000, SC: 2000, OC: 2040 };
-  return statuses.map((status, index) => {
-    const id = `mock-document-${pad(index + 1)}`;
-    const entity = entities[index % entities.length];
-    const creator = users[(index * 3 + 4) % users.length];
-    const series = status === DOCUMENT_STATUS.APPROVED ? 'SC' : 'OC';
-    const partial = status === DOCUMENT_STATUS.ISSUED && index < PARTIAL_EMITTED_COUNT;
-    // Las primeras órdenes emitidas ya tienen recepciones parciales (FR-045).
-    const docStatus = partial ? DOCUMENT_STATUS.PARTIALLY_RECEIVED : status;
-    folioCounters[series] += 1;
-    const startDate = `2026-08-${pad((index % 20) + 1)}`;
-    const endDate = addDays(startDate, 10 + (index % 5));
-    const centroCosto = CENTROS_COSTO[index % CENTROS_COSTO.length];
-    const meta = STATUS_META[docStatus];
-    const lineasDetalle = Array.from({ length: 1 + (index % 3) }, (_, lineIndex) => {
-      const product = PRODUCTS[(index + lineIndex * 3) % PRODUCTS.length];
-      const cantidad = 2 + ((index + lineIndex * 2) % 8);
-      const porcentajeDescuentoLinea = (index + lineIndex) % 3 === 0 ? 5 : 0;
-      return {
-        id: `mock-line-${pad(index + 1)}-${lineIndex + 1}`,
-        documento_id: id,
-        producto_id: product.sku,
-        descripcion: product.descripcion,
-        cantidad,
-        unidadMedida: product.unidadMedida,
-        precioUnitario: product.precioUnitario,
-        porcentajeDescuentoLinea,
-        subtotalLinea: computeSubtotalLinea({ cantidad, precioUnitario: product.precioUnitario, porcentajeDescuentoLinea }),
-        centroCosto
-      };
-    });
-    const document = {
-      id,
-      entity_id: entity.entity_id,
-      series,
-      folio: folioCounters[series],
-      startDate,
-      endDate,
-      quantity: lineasDetalle.reduce((acc, linea) => acc + linea.cantidad, 0),
-      discount: 0,
-      currency: 'CLP',
-      paymentTerms: entity.paymentTerms,
-      status: docStatus,
-      estadoVisible: meta.label,
-      tipoDocumento: meta.tipoDocumento,
-      prioridad: index % 9 === 0 ? 'Urgente' : 'Normal',
-      tipoCambio: 1,
-      fechaEmision: startDate,
-      tasaImpuesto: DEFAULT_TAX_RATE,
-      justificacion: `Compra planificada para ${centroCosto} durante el periodo ${startDate}.`,
-      centroCosto,
-      lineasDetalle,
-      createdBy: creator.id,
-      createdByName: creator.name,
-      createdAt: isoFromDate(startDate),
-      updatedAt: isoFromDate(endDate)
+function buildCatalog(users, clock, audit){
+  const admin = users[0];
+  return CATALOG_SEEDS.map(([code, descripcion, categoria, unidadMedida, precioReferencia, active = true], index) => {
+    const createdAt = clock.at(195, index);
+    const item = {
+      id: `mock-product-${pad(index + 1)}`,
+      code,
+      producto_id: code,
+      descripcion,
+      categoria,
+      unidadMedida,
+      precioReferencia,
+      active,
+      revision: active ? 1 : 2,
+      createdAt,
+      updatedAt: active ? createdAt : clock.at(100, index)
     };
-    if(status === DOCUMENT_STATUS.APPROVED){
-      document.approvedAt = isoFromDate(endDate, '11:20:00.000Z');
-    }
-    if(status === DOCUMENT_STATUS.REJECTED){
-      document.rejectionReason = 'El monto supera el presupuesto aprobado para el área.';
-      document.rejectedAt = isoFromDate(endDate, '12:00:00.000Z');
-    }
-    if(status === DOCUMENT_STATUS.RECEIVED || partial){
-      document.recepcionEstado = status === DOCUMENT_STATUS.RECEIVED ? 'completa' : 'parcial';
-      document.receivedAt = isoFromDate(addDays(endDate, 1), '10:30:00.000Z');
-    }
-    return applyTotalesToCabecera(document, DEFAULT_TAX_RATE);
+    auditEvent(audit, admin, { entityType: 'catalogo', entityId: item.id, action: 'crear', at: createdAt });
+    return item;
   });
 }
 
-function splitQuantity(total, partial){
-  const target = partial ? Math.max(1, Math.floor(total * 0.75)) : total;
-  const parts = [0.3, 0.3, 0.25, 0.15].map(weight => Math.floor(target * weight));
-  let remaining = target - parts.reduce((acc, part) => acc + part, 0);
-  let index = 0;
-  while(remaining > 0){
-    parts[index % parts.length] += 1;
-    remaining -= 1;
-    index += 1;
+// Calendario de cada orden, en días antes de hoy (negativo = futuro).
+function timeline(status, k){
+  switch(status){
+    case DOCUMENT_STATUS.APPROVED: return { created: k % 25, end: -15 };
+    case DOCUMENT_STATUS.ISSUED: {
+      const late = k % 3 === 0;
+      const created = late ? 12 + (k % 8) : k % 3;
+      const delivery = late ? 2 + (k % 5) : -(4 + (k % 12));
+      return { created, delivery, end: delivery - 5 };
+    }
+    case DOCUMENT_STATUS.PARTIALLY_RECEIVED: {
+      const delivery = k % 2 === 0 ? 3 + (k % 4) : -(5 + (k % 4));
+      return { created: 20 + k, delivery, reception: 1 + (k % 5), end: delivery - 5 };
+    }
+    case DOCUMENT_STATUS.RECEIVED: {
+      const created = 30 + k;
+      return { created, delivery: created - 10, reception: created - 12, end: created - 20 };
+    }
+    case DOCUMENT_STATUS.PAID: {
+      const created = 55 + k * 3;
+      return { created, delivery: created - 10, reception: created - 9, payment: created - 25, end: created - 20 };
+    }
+    default: return { created: 28 + k, delivery: 18 + k, cancelled: 26 + k, end: 10 };
   }
-  return parts;
 }
 
-function buildReceptions(documents, users){
-  const responsables = users.filter(user => user.role === 'encargado_recepcion');
+// Cantidades por entrega. Cada entrega indica, por línea, recibidas y rechazadas.
+function deliveriesFor(status, k, lines){
+  if(status === DOCUMENT_STATUS.PAID){
+    return [lines.map(l => ({ received: l.cantidad, rejected: 0 }))];
+  }
+  if(status === DOCUMENT_STATUS.PARTIALLY_RECEIVED){
+    // La primera línea queda con unidades pendientes; en la mitad hay rechazo.
+    return [lines.map((l, i) => {
+      if(i > 0) return { received: l.cantidad, rejected: 0 };
+      const received = Math.floor(l.cantidad / 2);
+      return { received, rejected: k % 2 === 0 ? 1 : 0 };
+    })];
+  }
+  if(status === DOCUMENT_STATUS.RECEIVED){
+    if(k % 2 === 0) return [lines.map(l => ({ received: l.cantidad, rejected: 0 }))];
+    // Primera entrega con una unidad rechazada, repuesta en la segunda.
+    return [
+      lines.map((l, i) => ({ received: i === 0 ? l.cantidad - 1 : l.cantidad, rejected: i === 0 ? 1 : 0 })),
+      lines.map((_, i) => ({ received: i === 0 ? 1 : 0, rejected: 0 }))
+    ];
+  }
+  return [];
+}
+
+function buildDocuments({ entities, users, catalog, clock, audit }){
+  const buyers = users.filter(u => u.role === 'encargado_compras' && u.active);
+  const receivers = users.filter(u => u.role === 'encargado_recepcion' && u.active);
+  const activeSuppliers = entities.filter(e => e.active);
+  const products = catalog.filter(p => p.active);
+  const folios = { OC: 1000, SC: 2000 };
+  const documents = [];
   const receptions = [];
-  documents.filter(doc => doc.status === DOCUMENT_STATUS.RECEIVED || doc.recepcionEstado === 'parcial').forEach(doc => {
-    const partial = doc.recepcionEstado === 'parcial';
-    const splits = doc.lineasDetalle.map(linea => splitQuantity(Number(linea.cantidad), partial));
-    for(let receipt = 0; receipt < 4; receipt += 1){
-      const fechaRecepcion = isoFromDate(addDays(doc.endDate, receipt + 1), '10:30:00.000Z');
-      receptions.push({
-        id: `mock-reception-${pad(receptions.length + 1)}`,
-        orderId: doc.id,
-        orderFolio: folioLabel(doc),
-        fechaRecepcion,
-        responsable: responsables[receipt % responsables.length].name,
-        observaciones: partial ? 'Recepción parcial pendiente de completar.' : 'Recepción conforme con la orden de compra.',
-        estado: partial ? 'parcial' : 'completa',
-        lineas: doc.lineasDetalle.map((linea, lineIndex) => ({
-          ordenLineaIndex: lineIndex,
-          producto_id: linea.producto_id,
-          descripcion: linea.descripcion,
-          cantidadSolicitada: linea.cantidad,
-          cantidadRecibida: splits[lineIndex][receipt],
-          cantidadRechazada: 0,
-          motivoRechazo: undefined
-        })),
-        createdAt: fechaRecepcion
+
+  DOCUMENT_STATUS_PLAN.forEach(([status, count]) => {
+    for(let k = 0; k < count; k += 1){
+      const index = documents.length;
+      const id = `mock-document-${String(index + 1).padStart(3, '0')}`;
+      // Una orden rechazada puede haber sido emitida (OC) o no (solicitud SC).
+      const rejected = status === DOCUMENT_STATUS.REJECTED;
+      const emitted = rejected ? k % 2 === 0 : status !== DOCUMENT_STATUS.APPROVED;
+      const series = emitted ? 'OC' : 'SC';
+      folios[series] += 1;
+      // El proveedor inactivo solo aparece en trámites ya cerrados.
+      const closed = status === DOCUMENT_STATUS.PAID || rejected;
+      const pool = closed ? entities : activeSuppliers;
+      const entity = pool[index % pool.length];
+      const buyer = buyers[index % buyers.length];
+      const department = DEPARTMENT_SEEDS[index % DEPARTMENT_SEEDS.length].name;
+      const when = timeline(status, k);
+      const startDate = clock.day(when.created);
+      const lineasDetalle = Array.from({ length: 1 + (index % 3) }, (_, lineIndex) => {
+        const product = products[(index + lineIndex * 5) % products.length];
+        const line = {
+          id: `${id}-linea-${lineIndex + 1}`,
+          documento_id: id,
+          producto_id: product.producto_id,
+          descripcion: product.descripcion,
+          cantidad: 2 + ((index + lineIndex * 2) % 6),
+          unidadMedida: product.unidadMedida,
+          precioUnitario: product.precioReferencia,
+          porcentajeDescuentoLinea: (index + lineIndex) % 4 === 0 ? 5 : 0,
+          centroCosto: costCenterForDepartment(department)
+        };
+        return { ...line, subtotalLinea: computeSubtotalLinea(line) };
       });
+      const document = applyTotalesToCabecera({
+        id,
+        entity_id: entity.entity_id,
+        series,
+        folio: folios[series],
+        startDate,
+        endDate: clock.day(when.end),
+        quantity: lineasDetalle.reduce((acc, line) => acc + line.cantidad, 0),
+        discount: 0,
+        currency: 'CLP',
+        paymentTerms: entity.paymentTerms,
+        status,
+        tipoDocumento: emitted ? 'Orden de Compra' : 'Solicitud de Cotización',
+        prioridad: index % 9 === 0 ? 'Urgente' : 'Normal',
+        tipoCambio: 1,
+        fechaEmision: startDate,
+        departamento: department,
+        justificacion: `Compra planificada para el área ${department}.`,
+        lineasDetalle,
+        createdBy: buyer.id,
+        createdByName: buyer.name,
+        revision: 1,
+        createdAt: clock.at(when.created, 0),
+        updatedAt: clock.at(when.created, 0)
+      }, DEFAULT_TAX_RATE);
+
+      // Aplica una transición, con su revisión y su evento de auditoría.
+      const change = (user, action, from, to, at, reason) => {
+        document.revision += 1;
+        document.updatedAt = at;
+        auditEvent(audit, user, { entityType: 'documento', entityId: id, action, from, to, revision: document.revision, reason, at });
+      };
+      auditEvent(audit, buyer, { entityType: 'documento', entityId: id, action: 'crear', to: DOCUMENT_STATUS.APPROVED, at: document.createdAt });
+
+      if(emitted){
+        document.fechaEstimadaEntrega = clock.day(when.delivery);
+        document.direccionEntrega = `Bodega Ficticia ${1 + (index % 3)}, Concepción`;
+        document.instruccionesDespacho = 'Entregar en horario hábil con guía de despacho.';
+        document.approvedAt = clock.at(when.created, 10);
+        change(buyer, 'aprobar_emision', DOCUMENT_STATUS.APPROVED, DOCUMENT_STATUS.ISSUED, document.approvedAt);
+      }
+      if(rejected){
+        const from = emitted ? DOCUMENT_STATUS.ISSUED : DOCUMENT_STATUS.APPROVED;
+        document.cancelledAt = clock.at(when.cancelled, 15);
+        change(buyer, 'cancelar', from, DOCUMENT_STATUS.REJECTED, document.cancelledAt);
+      }
+
+      const deliveries = deliveriesFor(status, k, lineasDetalle);
+      let previous = DOCUMENT_STATUS.ISSUED;
+      deliveries.forEach((delivery, n) => {
+        const receiver = receivers[(k + n) % receivers.length];
+        const at = clock.at(when.reception - n, 20);
+        const complete = status !== DOCUMENT_STATUS.PARTIALLY_RECEIVED && n === deliveries.length - 1;
+        const next = complete ? DOCUMENT_STATUS.RECEIVED : DOCUMENT_STATUS.PARTIALLY_RECEIVED;
+        const hasRejection = delivery.some(line => line.rejected > 0);
+        receptions.push({
+          id: `mock-reception-${String(receptions.length + 1).padStart(3, '0')}`,
+          orderId: id,
+          orderFolio: `${series}-${document.folio}`,
+          fechaRecepcion: at,
+          responsable: receiver.name,
+          observaciones: hasRejection ? 'Se rechazaron unidades dañadas.' : (complete ? 'Recepción conforme con la orden.' : 'Quedan unidades pendientes.'),
+          estado: complete ? 'completa' : 'parcial',
+          lineas: delivery.map((quantities, lineIndex) => ({
+            ordenLineaIndex: lineIndex,
+            producto_id: lineasDetalle[lineIndex].producto_id,
+            descripcion: lineasDetalle[lineIndex].descripcion,
+            cantidadSolicitada: lineasDetalle[lineIndex].cantidad,
+            cantidadRecibida: quantities.received,
+            cantidadRechazada: quantities.rejected,
+            motivoRechazo: quantities.rejected > 0 ? 'Producto dañado en el traslado' : undefined
+          })),
+          revision: 1,
+          createdAt: at
+        });
+        document.recepcionEstado = complete ? 'completa' : 'parcial';
+        change(receiver, 'registrar_recepcion', previous, next, at);
+        previous = next;
+      });
+
+      if(status === DOCUMENT_STATUS.PAID){
+        // Mismo cálculo que `receivedTotalForOrder` en storage.js.
+        const received = lineasDetalle.reduce((acc, line) => acc + line.cantidad * line.precioUnitario, 0);
+        Object.assign(document, {
+          factura: `F-${5001 + k}`,
+          fechaPago: clock.day(when.payment),
+          montoPagado: received,
+          totalRecepcionado: received,
+          diferenciaPago: 0
+        });
+        change(buyer, 'cambiar_estado', DOCUMENT_STATUS.RECEIVED, DOCUMENT_STATUS.PAID, clock.at(when.payment, 30));
+      }
+      documents.push(document);
     }
   });
-  return receptions.slice(0, MOCK_COUNTS.receptions);
+  return { documents, receptions };
 }
 
-function buildRequisitions(users){
-  return REQUISITION_SEEDS.map((seed, index) => {
-    const requester = users[seed.requester - 1];
-    const createdDate = `2026-09-${pad((index % 25) + 1)}`;
-    const lineasDetalle = seed.items.map(([itemKey, cantidad]) => {
-      const item = REQUISITION_ITEMS[itemKey];
-      return {
-        producto_id: item.sku,
-        descripcion: item.descripcion,
-        cantidad,
-        unidadMedida: item.unidadMedida,
-        precioEstimado: item.precioEstimado
-      };
-    });
+function buildRequisitions({ users, departments, entities, catalog, documents, clock, audit }){
+  const buyer = users.find(u => u.username === 'josefa.campos');
+  const quoteSuppliers = entities.filter(e => e.active);
+  let quotationFolio = Math.max(...documents.filter(d => d.series === 'SC').map(d => d.folio));
+  const requisitions = [];
+  const quotations = [];
+
+  REQUISITION_SEEDS.forEach(([username, status, age, justification, items], index) => {
+    const requester = users.find(u => u.username === username);
+    const approver = users.find(u => u.id === departments.find(d => d.name === requester.department).approverId);
+    const createdAt = clock.at(age, 0);
     const requisition = {
       id: `mock-requisition-${pad(index + 1)}`,
       folio: `SOL-${1001 + index}`,
       requesterId: requester.id,
       requesterName: requester.name,
-      department: seed.department,
-      budgetLine: seed.budgetLine,
-      justification: seed.justification,
-      lineasDetalle,
+      department: requester.department,
+      budgetLine: costCenterForDepartment(requester.department),
+      justification,
+      lineasDetalle: items.map(([code, cantidad]) => {
+        const product = catalog.find(p => p.code === code);
+        return {
+          producto_id: product.producto_id,
+          descripcion: product.descripcion,
+          cantidad,
+          unidadMedida: product.unidadMedida,
+          precioEstimado: product.precioReferencia
+        };
+      }),
       status: REQUISITION_STATUS.PENDING,
-      createdAt: isoFromDate(createdDate),
-      updatedAt: isoFromDate(createdDate, '16:40:00.000Z')
+      revision: 1,
+      createdAt,
+      updatedAt: createdAt
     };
-    return requisition;
+    const change = (user, action, to, at, reason) => {
+      const from = requisition.status;
+      requisition.status = to;
+      requisition.revision += 1;
+      requisition.updatedAt = at;
+      auditEvent(audit, user, { entityType: 'solicitud', entityId: requisition.id, action, from, to, revision: requisition.revision, reason, at });
+    };
+    auditEvent(audit, requester, { entityType: 'solicitud', entityId: requisition.id, action: 'crear', to: requisition.status, at: createdAt });
+
+    if(status === REQUISITION_STATUS.REJECTED){
+      requisition.rejectionReason = 'No está contemplada en la planificación del área.';
+      requisition.rejectedAt = clock.at(age, 10);
+      change(approver, 'rechazar', REQUISITION_STATUS.REJECTED, requisition.rejectedAt, requisition.rejectionReason);
+    } else if(status !== REQUISITION_STATUS.PENDING){
+      requisition.approvedAt = clock.at(age, 10);
+      change(approver, 'aprobar', REQUISITION_STATUS.APPROVED, requisition.approvedAt);
+    }
+
+    if(status === REQUISITION_STATUS.IN_QUOTATION){
+      const entity = quoteSuppliers[quotations.length % quoteSuppliers.length];
+      const at = clock.at(age - 1, 20);
+      quotationFolio += 1;
+      const quotation = applyTotalesToCabecera({
+        id: `mock-quotation-${pad(quotations.length + 1)}`,
+        folio: quotationFolio,
+        series: 'SC',
+        requisitionId: requisition.id,
+        requisitionFolio: requisition.folio,
+        entityId: entity.entity_id,
+        proveedor: entity.name,
+        tipoDocumento: 'Solicitud de Cotización',
+        estado: REQUISITION_STATUS.IN_QUOTATION,
+        justificacion: requisition.justification,
+        departamento: requisition.department,
+        lineasDetalle: requisition.lineasDetalle.map(line => ({
+          producto_id: line.producto_id,
+          descripcion: line.descripcion,
+          cantidad: line.cantidad,
+          unidadMedida: line.unidadMedida,
+          precioUnitario: line.precioEstimado,
+          subtotalLinea: computeSubtotalLinea({ cantidad: line.cantidad, precioUnitario: line.precioEstimado })
+        })),
+        createdBy: buyer.id,
+        revision: 1,
+        createdAt: at,
+        updatedAt: at
+      }, DEFAULT_TAX_RATE);
+      quotations.push(quotation);
+      requisition.quotationId = quotation.id;
+      change(buyer, 'generar_cotizacion', REQUISITION_STATUS.IN_QUOTATION, at);
+      auditEvent(audit, buyer, { entityType: 'cotizacion', entityId: quotation.id, action: 'crear', at });
+    }
+    requisitions.push(requisition);
   });
+  return { requisitions, quotations };
 }
 
-export function buildMockData(){
-  const entities = buildEntities();
-  const users = buildUsers();
-  const documents = buildDocuments(entities, users);
-  const requisitions = buildRequisitions(users);
-  const receptions = buildReceptions(documents, users);
-  return { entities, users, documents, requisitions, receptions };
+export function buildMockData(reference = new Date()){
+  const clock = createClock(reference);
+  const audit = [];
+  const users = buildUsers(clock, audit);
+  const { departments, budgets } = buildDepartments(users, clock, audit);
+  const entities = buildEntities(users, clock, audit);
+  const catalog = buildCatalog(users, clock, audit);
+  const { documents, receptions } = buildDocuments({ entities, users, catalog, clock, audit });
+  const { requisitions, quotations } = buildRequisitions({ users, departments, entities, catalog, documents, clock, audit });
+  audit.sort((a, b) => a.at.localeCompare(b.at));
+  return { entities, users, documents, requisitions, receptions, quotations, departments, catalog, budgets, audit };
 }
 
 export const MOCK_DATA = buildMockData();
 
+const COLLECTIONS = Object.freeze([
+  ['entities', loadEntities, saveEntities],
+  ['users', loadUsers, saveUsers],
+  ['documents', loadDocuments, saveDocuments],
+  ['requisitions', loadRequisitions, saveRequisitions],
+  ['receptions', loadReceptions, saveReceptions],
+  ['quotations', loadQuotations, saveQuotations],
+  ['departments', loadDepartments, saveDepartments],
+  ['catalog', loadCatalog, saveCatalog],
+  ['budgets', loadBudgets, saveBudgets],
+  ['audit', loadAuditEvents, saveAuditEvents]
+]);
+
+export function hasStoredData(){
+  return COLLECTIONS.some(([, load]) => load().length > 0);
+}
+
+// Carga la base ficticia solo sobre un almacenamiento sin datos. Devuelve
+// `null` sin escribir nada si ya hay registros guardados.
 export function injectMockData(){
-  clearAll();
+  if(hasStoredData()) return null;
   const data = buildMockData();
-  saveEntities(data.entities);
-  saveUsers(data.users);
-  saveDocuments(data.documents);
-  saveRequisitions(data.requisitions);
-  saveReceptions(data.receptions);
+  COLLECTIONS.forEach(([name, , save]) => save(data[name]));
   localStorage.setItem(SEED_VERSION_KEY, SEED_VERSION);
   return {
     entities: data.entities.length,

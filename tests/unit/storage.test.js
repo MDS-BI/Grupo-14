@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { clearAll, loadEntities, addEntity, updateEntity, deleteEntity, validateEntity, searchEntities, loadDocuments, addDocument, updateDocument, deleteDocument, deleteDocumentsForEntity, validateDocument } from '../../src/storage.js';
+import { clearAll, loadEntities, addEntity, updateEntity, deleteEntity, validateEntity, searchEntities, searchDocuments, loadDocuments, addDocument, updateDocument, deleteDocument, deleteDocumentsForEntity, validateDocument } from '../../src/storage.js';
 import { setActiveConfig, userConfig, normalizeConfig } from '../../src/module-config.js';
 
 const store = new Map();
@@ -336,5 +336,37 @@ describe('clearAll', () => {
     clearAll();
     expect(loadEntities().length).toBe(0);
     expect(loadDocuments().length).toBe(0);
+  });
+});
+
+describe('FR-057 - campos buscables', () => {
+  beforeEach(() => clearAll());
+
+  it('no busca entidades por identificadores, límite de crédito ni campos numéricos o no declarados', () => {
+    setActiveConfig({ customFields: [{ target: 'entity', key: 'riesgo', label: 'Riesgo', type: 'number' }] });
+    const entity = addEntity({ name: 'Zeta', code: 'ZZ', creditLimit: 7777777, riesgo: 8888888, oculto: 'invisible' });
+    expect(searchEntities('7777777')).toEqual([]);
+    expect(searchEntities('8888888')).toEqual([]);
+    expect(searchEntities('invisible')).toEqual([]);
+    expect(searchEntities(entity.entity_id)).toEqual([]);
+  });
+
+  it('busca documentos por sus datos visibles y excluye identificadores, importes y cantidades', () => {
+    setActiveConfig({ customFields: [{ target: 'document', key: 'canal', label: 'Canal', type: 'text' }] });
+    const entity = addEntity({ name: 'Ferretería Ñuble', code: 'FN' });
+    const doc = addDocument({
+      entityId: entity.entity_id, series: 'OC', folio: 4321, startDate: '2026-08-01', endDate: '2026-08-05',
+      status: 'Borrador', justificacion: 'Reposición urgente', notes: 'Portón trasero', canal: 'telefonico',
+      quantity: 909090, totalAmount: 606060,
+      lineasDetalle: [{ producto_id: 'SKU-77', descripcion: 'Taladro', cantidad: 1, unidadMedida: 'unidades', precioUnitario: 313131 }]
+    });
+    for(const term of ['oc-4321', 'borrador', '2026-08-05', 'reposicion', 'porton', 'ferreteria nuble', 'taladro', 'sku77', 'telefonico']){
+      expect(searchDocuments(term).map(d => d.id)).toEqual([doc.id]);
+    }
+    for(const term of ['909090', '606060', '313131', doc.id, entity.entity_id]){
+      expect(searchDocuments(term)).toEqual([]);
+    }
+    expect(searchDocuments('')).toEqual([]);
+    expect(searchDocuments(' ,. ')).toEqual([]);
   });
 });

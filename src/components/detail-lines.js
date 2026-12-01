@@ -1,4 +1,5 @@
 import { getConfig, computeSubtotalLinea, subtotalFromLineas, applyTotalesToCabecera, DEFAULT_TAX_RATE } from '../module-config.js';
+import { attachCatalogSuggest } from './catalog-suggest.js';
 
 function qs(id){ return document.getElementById(id); }
 
@@ -105,10 +106,21 @@ function createRow(line = {}, index){
   removeWrap.appendChild(remove);
   row.appendChild(removeWrap);
 
-  [cantidad, precio, pct].forEach(input => input.addEventListener('input', () => {
+  const recalculate = () => {
     subtotal.value = formatCLP(computeSubtotalLinea(readRow(row)));
     syncDocumentTotalsFromLines(row.parentElement);
-  }));
+  };
+  [cantidad, precio, pct].forEach(input => input.addEventListener('input', recalculate));
+  attachCatalogSuggest(producto, (item) => {
+    producto.value = item.producto_id;
+    descripcion.value = item.descripcion;
+    // La unidad del catálogo se aplica solo si el control la admite.
+    if(unidad.tagName !== 'SELECT' || [...unidad.options].some(o => o.value === item.unidadMedida)){
+      unidad.value = item.unidadMedida;
+    }
+    precio.value = String(item.precioReferencia);
+    recalculate();
+  });
 
   return row;
 }

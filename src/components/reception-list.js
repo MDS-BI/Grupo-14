@@ -1,17 +1,15 @@
-function normalizeText(value){
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
+import { documentSearchFields, documentSearchLabel } from '../storage.js';
+import { searchRecords } from '../search.js';
 
 export function folioLabelFor(order){
   return `${order.series ? `${order.series}-` : ''}${order.folio ?? ''}`;
 }
 
 export function filterReceptionOrders(orders, search = '', status = ''){
-  const term = normalizeText(search).trim();
-  return (orders || []).filter(order => {
-    if(status && order.status !== status) return false;
-    if(!term) return true;
-    return normalizeText(folioLabelFor(order)).includes(term) || normalizeText(order.proveedor).includes(term);
+  const visible = (orders || []).filter(order => !status || order.status === status);
+  return searchRecords(visible, search, {
+    getFields: order => documentSearchFields(order, order.proveedor),
+    getLabel: documentSearchLabel
   });
 }
 

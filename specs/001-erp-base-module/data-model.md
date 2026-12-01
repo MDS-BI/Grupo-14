@@ -325,3 +325,25 @@ Objeto ModuleConfig (`userConfig` en src/module-config.js) cargado al arrancar q
 18. **Seguridad solo-cliente.** La manipulación de localStorage no puede impedirse sin backend. El riesgo se acepta para la Prueba de Concepto y se compensa con validación de esquema, hash saltado, roles funcionales, auditoría y revisión optimista.
 19. **Tiempo real y rendimiento.** Dashboard, alertas y presupuestos se actualizan por evento con staleness máxima de 2 s; las metas verificables son p95 ≤500 ms en búsqueda y render inicial ≤1.000 ms con 500 registros.
 20. **Módulos huérfanos.** approval.js, components/approval-panel.js y components/user-profile.js se integran desde app.js/shell.js; user-management.js implementa la administración de usuarios de FR-016/FR-017.
+
+## Búsqueda tolerante
+
+No cambia el esquema persistido ni `schemaVersion`. Las estructuras son temporales y viven en memoria.
+
+| Estructura | Atributos | Descripción |
+|---|---|---|
+| Término | `palabras[]` | Palabras normalizadas y compactas del texto escrito |
+| Campo buscable | `valor` | Texto visible aportado por la vista |
+| Puntuación | `coincidencias`, `sumaSimilitud`, `exactas`, `etiqueta` | Claves de orden de FR-056 |
+
+### Campos buscables (FR-057)
+
+| Registro | Campos incluidos | Excluidos |
+|---|---|---|
+| Entidad / proveedor | nombre, código, RUT, correo, teléfono, dirección, categoría, descripción, fecha objetivo, condiciones de pago, estado, campos personalizados declarados | `id`, `entity_id`, `revision`, límite de crédito |
+| Documento | serie y folio (con y sin ceros), tipo, estado, fechas, justificación, notas, nombre del proveedor, moneda, condiciones de pago, folio de factura, dirección e instrucciones de despacho, producto, descripción y unidad de cada línea, campos personalizados declarados | identificadores internos, importes, cantidades |
+| Orden por recibir | mismos campos que Documento | mismos que Documento |
+| Usuario | nombre, cuenta, correo, RUT, rol visible, departamento, estado, último acceso | contraseña, hash, sal, identificadores |
+| Producto de catálogo (activos) | código, descripción, tipo, unidad, categoría | precio de referencia, `id` |
+
+Los campos personalizados de tipo numérico se excluyen para cumplir la exclusión de montos. Los campos no declarados se omiten.

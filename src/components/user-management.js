@@ -1,4 +1,5 @@
 import { ROLES, ROLE_KEYS, roleLabel, permissionsFor, can, getSession, PERMISSIONS } from '../auth.js';
+import { searchRecords } from '../search.js';
 import { DEPARTMENTS } from '../storage.js';
 
 function qs(id){ return document.getElementById(id); }
@@ -7,10 +8,6 @@ function escapeHtml(s){
   return String(s ?? '')
     .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
     .replaceAll('"','&quot;').replaceAll("'",'&#39;');
-}
-
-function normalizeText(value){
-  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 export const PERMISSION_ACTIONS = Object.freeze([
@@ -150,13 +147,13 @@ export function showUserErrors(errors = {}){
 }
 
 export function filterUsers(users, search = '', role = ''){
-  const term = normalizeText(search).trim();
-  return (users || []).filter(user => {
-    if(role && user.role !== role) return false;
-    if(!term) return true;
-    return normalizeText(user.name).includes(term)
-      || normalizeText(user.email).includes(term)
-      || normalizeText(user.username).includes(term);
+  const visible = (users || []).filter(user => !role || user.role === role);
+  return searchRecords(visible, search, {
+    getFields: user => [
+      user.name, user.username, user.email, user.rut, user.department, roleLabel(user.role),
+      user.active !== false ? 'Activo' : 'Inactivo', user.lastAccess ? formatLastAccess(user.lastAccess) : ''
+    ],
+    getLabel: user => user.name
   });
 }
 
