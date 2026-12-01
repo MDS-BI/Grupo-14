@@ -19,6 +19,15 @@ Este proyecto sirve como módulo base reutilizable para construir módulos ERP p
 - Q: ¿Cuál es la terminología canónica? → A: “Documento de Compra” es el concepto genérico; “Orden de Compra” se reserva para documentos con serie/folio `OC-XXXX`; `lineasDetalle` sustituye a `Detalle_Orden`; el perfil Adquisiciones y Compras es una implementación de referencia sobre la base reutilizable.
 - Q: ¿Qué significa un proveedor ficticio en las pruebas? → A: Solo fixtures de prueba con datos sintéticos; en producción todo documento debe referenciar un proveedor persistido y activo.
 
+### Session 2026-11-30
+
+- Q: ¿Cómo debe comportarse el buscador ante tildes, espacios, puntuación y términos parecidos? → A: Debe encontrar resultados mientras se escribe, ignorando mayúsculas, tildes, espacios extra y signos de puntuación, mostrando también términos parecidos y ordenando primero el resultado más parecido (p. ej., "biobio" encuentra "Insumos Industriales Biobío SpA").
+- Q: ¿Qué buscadores del sistema deben seguir la búsqueda tolerante? → A: Todos los buscadores y filtros de texto (búsqueda global, entidades/proveedores, documentos, usuarios, recepciones, catálogo y selectores) usan la misma búsqueda tolerante compartida.
+- Q: ¿Cuánta diferencia debe tolerar el buscador para considerar una palabra "parecida"? → A: Se muestra todo resultado con similitud ≥60% respecto del término.
+- Q: Con varias palabras en el término, ¿cuándo aparece un resultado? → A: Basta con que una palabra se parezca (≥60%); los registros que coinciden con más palabras aparecen primero.
+- Q: ¿Qué campos de cada registro debe revisar el buscador? → A: Todos los campos visibles de texto, código, RUT, folio, estado y fecha, más los campos personalizados declarados; se excluyen montos, IDs internos y datos sensibles.
+- Q: ¿La búsqueda por similitud también se aplica a números y códigos (RUT, folios, fechas)? → A: Sí, la similitud ≥60% se aplica a todo, incluidos números y códigos; la coincidencia exacta aparece primero.
+
 ## Escenarios de Usuario y Pruebas *(obligatorio)*
 
 ### Historia de Usuario 1 - Administrar usuarios y permisos del módulo (Prioridad: P1)
@@ -169,9 +178,10 @@ Como usuario de negocio, quiero buscar mis entidades por detalles clave para enc
 
 **Escenarios de Aceptación**:
 
-1. **Dadas** múltiples entidades almacenadas, **cuando** el usuario busca con un término coincidente, **entonces** solo se muestran las entidades coincidentes.
-2. **Dada** una búsqueda sin coincidencias, **cuando** el usuario envía la búsqueda, **entonces** el sistema muestra un estado vacío claro y permite volver a intentarlo.
+1. **Dadas** múltiples entidades almacenadas, **cuando** el usuario escribe un término, **entonces** solo se muestran las entidades con similitud ≥60% (FR-055), ordenadas de la más a la menos parecida.
+2. **Dada** una búsqueda sin coincidencias, **cuando** el usuario termina de escribir el término, **entonces** el sistema muestra un estado vacío claro y permite volver a intentarlo.
 3. **Dadas** 500 entidades almacenadas, **cuando** el usuario busca con un término coincidente, **entonces** los resultados se muestran con p95 ≤500 ms y el render inicial de la lista ≤1.000 ms.
+4. **Dado** un proveedor "Insumos Industriales Biobío SpA", **cuando** el usuario escribe "biobio", "bío bío," o "bibio", **entonces** el proveedor aparece en los resultados sin presionar ningún botón.
 
 ---
 
@@ -486,6 +496,12 @@ Como Encargado de Compras, quiero emitir la Orden de Compra a partir de la cotiz
 - **FR-049**: El sistema DEBE anexar eventos de auditoría con `eventoId`, `timestamp`, `usuarioId`, `nombreUsuario`, `rol`, `accion`, `entidadTipo`, `entidadId`, `estadoAnterior`, `estadoNuevo`, `comentario` y `revision`, sin ofrecer edición ni eliminación en la interfaz.
 - **FR-050**: El sistema DEBE exportar Órdenes de Compra y recepciones a CSV/imprimible y un respaldo JSON con `schemaVersion`, validando esquema, versión, tipos y relaciones antes de restaurar.
 - **FR-051**: El sistema DEBE aplicar el guard de sesión a enlaces profundos, recarga y botón atrás, y DEBE confirmar la salida cuando un formulario tenga cambios sin guardar.
+- **FR-052**: Todos los buscadores y filtros de texto del sistema (búsqueda global del panel, pantalla Buscar, entidades/proveedores, documentos, usuarios, recepciones, catálogo de productos y selectores con búsqueda) DEBEN usar una única función de búsqueda tolerante compartida, con el mismo comportamiento en todas las pantallas.
+- **FR-053**: La búsqueda tolerante DEBE normalizar tanto el término como los valores buscados antes de comparar: ignorar mayúsculas/minúsculas, tildes y diacríticos (á→a, ñ→n, ü→u), espacios al inicio, al final o repetidos, y signos de puntuación (`, . ; : - _ / ( ) ' "`). La comparación de contenido DEBE realizarse además sobre una forma compacta (sin espacios ni puntuación) del término y del campo. Ejemplo verificable: "biobio", "BIO BIO", "bío-bío" y "biobío," encuentran "Insumos Industriales Biobío SpA".
+- **FR-054**: La búsqueda tolerante DEBE actualizar los resultados mientras el usuario escribe, sin requerir botón ni tecla Enter, cumpliendo el p95 ≤500 ms de FR-032.
+- **FR-055**: La búsqueda tolerante DEBE incluir resultados parecidos al término, además de los exactos, y DEBE ordenarlos de mayor a menor similitud, mostrando primero el resultado más parecido. Un registro se muestra cuando su similitud es ≥60%. La similitud se calcula sobre textos normalizados (FR-053) como `1 − distancia de edición / largo del texto más largo`, comparando el término con cada palabra y con el texto completo de cada campo buscable, y se toma el valor máximo; si el término normalizado está contenido en el campo, la similitud es 100%. El umbral se aplica por igual a nombres, números y códigos (RUT, folios, fechas); a igual similitud, un campo o palabra idéntico al término se ordena antes que uno que solo lo contiene, de modo que la coincidencia exacta siempre aparece primero (p. ej., al buscar "OC-0001", esa orden precede a "OC-0002", que también se muestra). Ejemplo verificable: "bibio" (similitud 83% con "biobio") encuentra "Insumos Industriales Biobío SpA".
+- **FR-056**: Cuando el término contiene varias palabras, cada palabra se evalúa por separado según FR-055, y un registro se muestra si al menos una de sus palabras alcanza similitud ≥60%. El orden de los resultados es: (1) mayor cantidad de palabras del término que coinciden, (2) mayor suma de similitudes de esas palabras, (3) mayor cantidad de coincidencias exactas y (4) en caso de empate, orden alfabético por el campo principal (nombre o folio). Ejemplo verificable: con "insumos biobio", "Insumos Industriales Biobío SpA" aparece antes que otro proveedor que solo coincide con "insumos".
+- **FR-057**: La búsqueda tolerante DEBE revisar todos los campos visibles del registro de tipo texto, código, RUT, folio, estado y fecha, además de los campos personalizados declarados en la configuración (los no declarados se omiten). DEBE excluir montos, identificadores internos, revisiones, contraseñas y otros datos sensibles, y NO DEBE mostrar registros que el rol o la sesión del usuario no permitan ver. Ejemplo verificable: "761234567" encuentra el proveedor con RUT "76.123.456-7".
 
 ### Requisitos de Extensibilidad *(obligaciones del módulo base)*
 
@@ -512,7 +528,7 @@ Los módulos personalizados construidos sobre esta base DEBEN poder:
 ### Resultados Medibles
 
 - **SC-001**: Los usuarios pueden crear una nueva entidad y verla en la lista en menos de 2 minutos.
-- **SC-002**: Con al menos 500 entidades almacenadas, el p95 de respuesta de búsqueda es ≤500 ms desde la confirmación del término hasta que los resultados son visibles.
+- **SC-002**: Con al menos 500 entidades almacenadas, el p95 de respuesta de búsqueda es ≤500 ms desde la última pulsación de tecla hasta que los resultados son visibles.
 - **SC-003**: Al menos el 90% de los usuarios de prueba pueden completar tareas de crear, editar, eliminar y buscar sin ayuda.
 - **SC-004**: Con al menos 500 registros de entidad, el render inicial de la lista es ≤1.000 ms, el p95 de búsqueda es ≤500 ms y no hay pérdida de funcionalidad central.
 - **SC-005**: Un usuario puede alcanzar las pantallas de gestión y búsqueda desde el panel o la barra lateral en menos de 10 segundos en el primer uso.
@@ -531,7 +547,7 @@ Los módulos personalizados construidos sobre esta base DEBEN poder:
 - La adaptación a un módulo específico se realiza mediante un archivo de configuración del módulo en lugar de editando archivos fuente centrales.
 - Cada entidad incluye información básica suficiente para identificación y seguimiento; los módulos personalizados aportan los campos específicos del dominio.
 - La versión inicial cubre las HU1-HU18, incluidos usuarios, proveedores, departamentos, presupuestos, catálogo, cotizaciones, Órdenes de Compra, recepciones, pago, auditoría, dashboard y exportación; quedan fuera capacidades ERP avanzadas como contabilidad, multiinquilino y backend.
-- La búsqueda se realiza sobre los registros de entidad almacenados.
+- La pantalla Buscar opera sobre los registros de entidad almacenados; los demás buscadores operan sobre los registros de su propia vista, todos con la búsqueda tolerante de FR-052 a FR-057.
 - La pantalla de gestión consolida los formularios de añadir/editar entidad y añadir/editar documento en una sola pantalla de gestión.
 - La navegación entre áreas ocurre mediante una barra lateral persistente; la pantalla de gestión aloja ambos paneles de gestión y no muestra la lista de entidades.
 - El logotipo se genera como un monograma SVG en línea derivado del nombre del módulo; no se requieren recursos de imagen externos.
